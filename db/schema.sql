@@ -1,8 +1,8 @@
 
 
-CREATE DATABASE IF NOT EXISTS e_stipendija
+CREATE DATABASE IF NOT EXISTS estipendija
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE e_stipendija;
+USE estipendija;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET time_zone = '+00:00';
 
