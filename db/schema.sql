@@ -1,12 +1,4 @@
--- ===============================================================
--- VITEZ eSTIPENDIJA: RELACIJSKA SEMA (nova baza, MySQL 8.0.16+)
--- Autorski dizajn prema funkcionalnoj specifikaciji, verzija 1.0
--- Kod u SQL nazivima i ENUM vrijednostima je ASCII bez dijakritika.
--- Izvrsiti NA PRAZNOJ TESTNOJ BAZI; NE izvoditi nad starom bazom.
--- Vrijeme: DATETIME(6) predstavlja UTC, JDBC sesije MORAJU imati UTC.
--- Izvrsiti REDOM: 1. schema.sql  2. triggers.sql
--- InnoDB; utf8mb4_unicode_ci; NULL je oznaka "nije poznato".
--- ===============================================================
+
 
 CREATE DATABASE IF NOT EXISTS e_stipendija
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
