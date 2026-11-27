@@ -22,7 +22,7 @@
 --  6) Svi demo korisnici imaju istu TEST lozinku: Test123!Demo
 --     Zamijenite je prije bilo kakvog deploya na okruzenje dostupno javnosti.
 -- ============================================================================
-USE e_stipendija;
+USE estipendija;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET time_zone = '+00:00';
 SET @sada = UTC_TIMESTAMP(6);
