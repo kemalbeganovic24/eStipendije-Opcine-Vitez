@@ -4,7 +4,7 @@
 -- s podrskom za DELIMITER. DATETIME(6) u UTC.
 -- Validacija u bazi je druga linija odbrane, ne zamjena za RBAC API.
 -- ===============================================================
-USE e_stipendija;
+USE estipendija;
 SET time_zone = '+00:00';
 DELIMITER $$
 
