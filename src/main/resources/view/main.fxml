@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.MainController">
+    <left>
+        <VBox styleClass="sidebar" spacing="2">
+            <Label text="eStipendija Vitez" styleClass="sidebar-title"/>
+            <Button text="Početna" styleClass="sidebar-item, active" maxWidth="Infinity"/>
+            <Button text="Konkursi" styleClass="sidebar-item" maxWidth="Infinity"/>
+            <Button text="Prijave" styleClass="sidebar-item" maxWidth="Infinity"/>
+            <Button text="Rang-liste" styleClass="sidebar-item" maxWidth="Infinity"/>
+            <Button fx:id="usersItem" text="Korisnici" styleClass="sidebar-item" maxWidth="Infinity"/>
+        </VBox>
+    </left>
+    <top>
+        <HBox spacing="8" alignment="CENTER_RIGHT">
+            <padding>
+                <Insets top="12" right="16" bottom="12" left="16"/>
+            </padding>
+            <Button text="Tema" onAction="#onToggleTheme"/>
+            <Button text="Odjava" onAction="#onLogout"/>
+        </HBox>
+    </top>
+    <center>
+        <VBox spacing="12">
+            <padding>
+                <Insets top="8" right="24" bottom="24" left="24"/>
+            </padding>
+            <VBox styleClass="card">
+                <Label fx:id="welcomeLabel" styleClass="title"/>
+            </VBox>
+        </VBox>
+    </center>
+</BorderPane>

@@ -39,15 +39,7 @@ public final class DatabaseConnection {
         }
 
         String truststorePassword =
-                System.getenv("DB_TRUSTSTORE_PASSWORD");
-
-        if (truststorePassword == null ||
-                truststorePassword.isBlank()) {
-            throw new IllegalStateException(
-                    "Required environment variable is missing: "
-                            + "DB_TRUSTSTORE_PASSWORD"
-            );
-        }
+                DatabaseConfig.getTruststorePassword();
 
         Properties connectionProperties = new Properties();
 
@@ -84,6 +76,18 @@ public final class DatabaseConnection {
         connectionProperties.setProperty(
                 "fallbackToSystemTrustStore",
                 "false"
+        );
+
+        // DATETIME kolone su u UTC; sesija mora koristiti isto vrijeme
+        // (zakljucavanje racuna i audit_log racunaju s UTC_TIMESTAMP).
+        connectionProperties.setProperty(
+                "connectionTimeZone",
+                "UTC"
+        );
+
+        connectionProperties.setProperty(
+                "forceConnectionTimeZoneToSession",
+                "true"
         );
 
         connectionProperties.setProperty(
