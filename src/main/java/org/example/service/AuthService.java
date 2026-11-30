@@ -1,0 +1,50 @@
+package org.example.service;
+
+import org.example.dao.AuditDao;
+import org.example.dao.UserDao;
+import org.example.model.AuthUser;
+import org.example.util.PasswordUtil;
+
+import java.sql.SQLException;
+import java.util.Optional;
+
+public class AuthService {
+
+    static final int MAX_ATTEMPTS = 5;
+    static final int LOCK_MINUTES = 15;
+
+    private final UserDao userDao = new UserDao();
+    private final AuditDao auditDao = new AuditDao();
+
+    public Optional<AuthUser> login(String username, String password) throws SQLException {
+        Optional<AuthUser> found = userDao.findByUsername(username.trim());
+        if (found.isEmpty()) {
+            auditDao.log(null, "LOGIN_FAILED", "korisnici", null, "Nepoznato korisnicko ime");
+            return Optional.empty();
+        }
+        AuthUser auth = found.get();
+        long id = auth.user().getId();
+        if (!auth.user().isAktivan()) {
+            auditDao.log(id, "LOGIN_FAILED", "korisnici", id, "Deaktiviran racun");
+            return Optional.empty();
+        }
+        if (userDao.isLocked(id)) {
+            auditDao.log(id, "LOGIN_FAILED", "korisnici", id, "Racun je zakljucan");
+            throw new AccountLockedException(
+                    "Račun je privremeno zaključan zbog previše pokušaja. Pokušajte kasnije.");
+        }
+        if (PasswordUtil.verify(password, auth.user().getLozinkaHash())) {
+            userDao.registerSuccessfulLogin(id);
+            auditDao.log(id, "LOGIN", "korisnici", id, "Uspjesna prijava");
+            return found;
+        }
+        userDao.registerFailedLogin(id, MAX_ATTEMPTS, LOCK_MINUTES);
+        auditDao.log(id, "LOGIN_FAILED", "korisnici", id, "Pogresna lozinka");
+        return Optional.empty();
+    }
+
+    public void logout(AuthUser auth) throws SQLException {
+        long id = auth.user().getId();
+        auditDao.log(id, "LOGOUT", "korisnici", id, "Odjava");
+    }
+}

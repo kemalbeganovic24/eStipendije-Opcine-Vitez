@@ -1,0 +1,54 @@
+.root {
+    -fx-font-family: "Inter", "Segoe UI";
+    -fx-font-size: 14px;
+    -fx-background-color: -c-bg;
+}
+
+.label { -fx-text-fill: -c-text; }
+.label.secondary { -fx-text-fill: -c-text-2; }
+.label.title { -fx-font-size: 20px; -fx-font-weight: bold; }
+.label.error { -fx-text-fill: -c-danger; }
+
+.sidebar { -fx-background-color: -c-sidebar; -fx-pref-width: 220; }
+.sidebar-title { -fx-text-fill: white; -fx-font-size: 16px; -fx-font-weight: bold; -fx-padding: 16; }
+.sidebar-item {
+    -fx-background-color: transparent;
+    -fx-text-fill: -c-sidebar-text;
+    -fx-padding: 10 16;
+    -fx-alignment: center-left;
+    -fx-background-radius: 0;
+    -fx-cursor: hand;
+}
+.sidebar-item:hover { -fx-background-color: rgba(255,255,255,0.08); }
+.sidebar-item.active {
+    -fx-border-color: transparent transparent transparent -c-accent;
+    -fx-border-width: 0 0 0 3;
+    -fx-text-fill: white;
+}
+
+.card {
+    -fx-background-color: -c-surface;
+    -fx-background-radius: 8;
+    -fx-border-color: -c-border;
+    -fx-border-radius: 8;
+    -fx-padding: 16;
+}
+
+.button.primary {
+    -fx-background-color: -c-primary;
+    -fx-text-fill: -c-on-primary;
+    -fx-background-radius: 6;
+    -fx-padding: 8 16;
+    -fx-cursor: hand;
+}
+.button.primary:hover { -fx-background-color: -c-primary-hover; }
+
+.text-field, .password-field {
+    -fx-background-color: -c-surface;
+    -fx-text-fill: -c-text;
+    -fx-border-color: -c-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 6 10;
+}
+.text-field:focused, .password-field:focused { -fx-border-color: -c-primary; }

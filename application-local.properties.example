@@ -1,0 +1,8 @@
+# Kopiraj u application-local.properties (u korijen projekta ili u ~/.estipendija/)
+# i upisi prave vrijednosti. Taj fajl je u .gitignore i NE SMIJE na GitHub.
+db.host=estipendija-db-estipendija-vitez.k.aivencloud.com
+db.port=20871
+db.username=OVDJE_KORISNIK
+db.password=OVDJE_LOZINKA
+db.truststorePassword=OVDJE_LOZINKA_TRUSTSTOREA
+app.initial-admin-password=OVDJE_ADMIN_LOZINKA

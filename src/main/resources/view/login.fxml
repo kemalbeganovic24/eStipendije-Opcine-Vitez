@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<StackPane xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="org.example.controller.LoginController">
+    <VBox styleClass="card" maxWidth="360" maxHeight="-Infinity" spacing="10">
+        <Label text="eStipendija Vitez" styleClass="title"/>
+        <Label text="Prijavite se za nastavak" styleClass="secondary"/>
+        <Label text="Korisničko ime"/>
+        <TextField fx:id="usernameField"/>
+        <Label text="Lozinka"/>
+        <PasswordField fx:id="passwordField"/>
+        <Label fx:id="errorLabel" styleClass="error" visible="false" managed="false"/>
+        <Button fx:id="loginButton" text="Prijava" styleClass="primary"
+                maxWidth="Infinity" defaultButton="true" onAction="#onLogin"/>
+    </VBox>
+</StackPane>
