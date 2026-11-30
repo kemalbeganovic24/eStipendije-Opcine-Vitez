@@ -21,7 +21,7 @@ class DatabaseConnectionTest {
 
             try (PreparedStatement statement =
                          connection.prepareStatement(
-                                 "SELECT COUNT(*) FROM competitions"
+                                 "SELECT COUNT(*) FROM konkursi"
                          );
                  ResultSet result = statement.executeQuery()) {
 
