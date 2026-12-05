@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.UsersController" fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="usersScreen" spacing="12">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Korisnici" styleClass="page-title"/>
+            <Label fx:id="accountCount" styleClass="badge"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Novi korisnik" styleClass="primary" onAction="#onAdd"/>
+        </HBox>
+        <HBox alignment="CENTER_LEFT" spacing="7">
+            <Button fx:id="resetButton" text="Resetiraj lozinku" onAction="#onReset"/>
+            <Button fx:id="deactivateButton" text="Deaktiviraj" styleClass="danger" onAction="#onDeactivate"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Osvježi" styleClass="quiet" onAction="#onRefresh"/>
+        </HBox>
+        <VBox fx:id="createForm" styleClass="card" spacing="12" visible="false" managed="false">
+            <Label text="Novi službeni račun" styleClass="title"/>
+            <GridPane hgap="12" vgap="10">
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                </columnConstraints>
+                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                    <Label text="Ime" labelFor="${firstName}" styleClass="field-label"/>
+                    <TextField fx:id="firstName" promptText="Unesite ime"/>
+                </VBox>
+                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                    <Label text="Prezime" labelFor="${lastName}" styleClass="field-label"/>
+                    <TextField fx:id="lastName" promptText="Unesite prezime"/>
+                </VBox>
+                <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0">
+                    <Label text="Korisničko ime" labelFor="${username}" styleClass="field-label"/>
+                    <TextField fx:id="username" promptText="ime.prezime"/>
+                </VBox>
+                <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="1">
+                    <Label text="E-mail" labelFor="${email}" styleClass="field-label"/>
+                    <TextField fx:id="email" promptText="ime@primjer.ba"/>
+                </VBox>
+                <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="0">
+                    <Label text="Lozinka" labelFor="${initialPassword}" styleClass="field-label"/>
+                    <PasswordField fx:id="initialPassword" promptText="Najmanje 8 znakova"/>
+                </VBox>
+                <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="1">
+                    <Label text="Potvrda lozinke" labelFor="${initialConfirmation}" styleClass="field-label"/>
+                    <PasswordField fx:id="initialConfirmation" promptText="Ponovo unesite lozinku"/>
+                </VBox>
+                <VBox spacing="4" GridPane.rowIndex="3" GridPane.columnIndex="0">
+                    <Label text="Uloga" labelFor="${role}" styleClass="field-label"/>
+                    <ComboBox fx:id="role" maxWidth="Infinity"/>
+                </VBox>
+            </GridPane>
+            <HBox spacing="8">
+                <Button text="Kreiraj račun" styleClass="primary" onAction="#onCreate"/>
+                <Button text="Odustani" styleClass="quiet" onAction="#onCancelCreate"/>
+            </HBox>
+        </VBox>
+        <VBox fx:id="resetForm" styleClass="card" spacing="12" visible="false" managed="false">
+            <Label fx:id="resetTarget" styleClass="title" wrapText="true"/>
+            <GridPane hgap="12" vgap="10">
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                </columnConstraints>
+                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                    <Label text="Nova lozinka" labelFor="${newPassword}" styleClass="field-label"/>
+                    <PasswordField fx:id="newPassword" promptText="Najmanje 8 znakova"/>
+                </VBox>
+                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                    <Label text="Potvrda lozinke" labelFor="${resetConfirmation}" styleClass="field-label"/>
+                    <PasswordField fx:id="resetConfirmation" promptText="Ponovo unesite lozinku"/>
+                </VBox>
+            </GridPane>
+            <HBox spacing="8">
+                <Button text="Sačuvaj lozinku" styleClass="primary" onAction="#onSaveReset"/>
+                <Button text="Odustani" styleClass="quiet" onAction="#closeReset"/>
+            </HBox>
+        </VBox>
+        <Label fx:id="status" styleClass="status-message" wrapText="true" maxWidth="Infinity" visible="false" managed="false"/>
+        <TableView fx:id="usersTable" prefHeight="465" minHeight="290">
+            <placeholder><Label text="Nema korisnika za prikaz."/></placeholder>
+            <columns>
+                <TableColumn fx:id="nameColumn" styleClass="name-column" text="Ime i prezime" minWidth="95" prefWidth="155"/>
+                <TableColumn fx:id="usernameColumn" text="Korisničko ime" minWidth="105" prefWidth="145"/>
+                <TableColumn fx:id="emailColumn" text="E-mail" minWidth="100" prefWidth="225"/>
+                <TableColumn fx:id="roleColumn" text="Uloga" minWidth="96" prefWidth="120"/>
+                <TableColumn fx:id="statusColumn" text="Status" minWidth="110" prefWidth="115"/>
+            </columns>
+        </TableView>
+    </VBox>
+</ScrollPane>

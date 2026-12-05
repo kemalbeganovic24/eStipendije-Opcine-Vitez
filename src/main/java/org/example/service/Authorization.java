@@ -12,10 +12,15 @@ public final class Authorization {
     private Authorization() {
     }
 
-    public static void require(Role... allowed) {
+    public static AuthUser require(Role... allowed) {
         AuthUser user = Session.getCurrentUser();
-        if (user == null || !Arrays.asList(allowed).contains(user.role())) {
-            throw new SecurityException("Nemate pravo na ovu radnju.");
+        if (user == null || !user.user().isAktivan() || !Arrays.asList(allowed).contains(user.role())) {
+            throw accessDenied();
         }
+        return user;
+    }
+
+    static SecurityException accessDenied() {
+        return new SecurityException("Nemate pravo na ovu radnju.");
     }
 }

@@ -4,35 +4,35 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<BorderPane xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.example.controller.MainController">
-    <left>
-        <VBox styleClass="sidebar" spacing="2">
-            <Label text="eStipendija Vitez" styleClass="sidebar-title"/>
-            <Button text="Početna" styleClass="sidebar-item, active" maxWidth="Infinity"/>
-            <Button text="Konkursi" styleClass="sidebar-item" maxWidth="Infinity"/>
-            <Button text="Prijave" styleClass="sidebar-item" maxWidth="Infinity"/>
-            <Button text="Rang-liste" styleClass="sidebar-item" maxWidth="Infinity"/>
-            <Button fx:id="usersItem" text="Korisnici" styleClass="sidebar-item" maxWidth="Infinity"/>
-        </VBox>
-    </left>
     <top>
-        <HBox spacing="8" alignment="CENTER_RIGHT">
-            <padding>
-                <Insets top="12" right="16" bottom="12" left="16"/>
-            </padding>
-            <Button text="Tema" onAction="#onToggleTheme"/>
+        <HBox styleClass="app-header" alignment="CENTER_LEFT" spacing="10">
+            <Label text="eStipendija Vitez" styleClass="brand"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="navigationStatus" styleClass="status-message" wrapText="true" maxWidth="Infinity" visible="false" managed="false"/>
+            <Button fx:id="themeButton" styleClass="quiet"/>
             <Button text="Odjava" onAction="#onLogout"/>
         </HBox>
     </top>
-    <center>
-        <VBox spacing="12">
-            <padding>
-                <Insets top="8" right="24" bottom="24" left="24"/>
-            </padding>
-            <VBox styleClass="card">
-                <Label fx:id="welcomeLabel" styleClass="title"/>
-            </VBox>
+    <left>
+        <VBox styleClass="sidebar" spacing="5">
+            <Button fx:id="homeItem" text="Početna" styleClass="sidebar-item, active" maxWidth="Infinity"
+                    onAction="#onHome"/>
+            <Button fx:id="usersItem" text="Korisnici" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onUsers"/>
+            <Button fx:id="profileItem" text="Moj profil" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onProfile"/>
         </VBox>
+    </left>
+    <center>
+        <StackPane fx:id="content" alignment="TOP_LEFT">
+            <padding><Insets top="20" right="22" bottom="18" left="22"/></padding>
+            <VBox fx:id="home" styleClass="brand-card" spacing="8" maxHeight="-Infinity">
+                <Label fx:id="welcomeLabel" styleClass="page-title" wrapText="true"/>
+                <Label fx:id="welcomeRole"/>
+                <Button text="Otvori moj profil" styleClass="primary" onAction="#onProfile"/>
+            </VBox>
+        </StackPane>
     </center>
 </BorderPane>

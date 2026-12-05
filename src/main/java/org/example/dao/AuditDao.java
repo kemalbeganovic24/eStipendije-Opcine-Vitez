@@ -11,8 +11,14 @@ public class AuditDao {
 
     public void log(Long userId, String action, String entity, Long entityId, String description)
             throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection();
-             PreparedStatement ps = c.prepareStatement(
+        try (Connection c = DatabaseConnection.getConnection()) {
+            log(c, userId, action, entity, entityId, description);
+        }
+    }
+
+    public void log(Connection c, Long userId, String action, String entity, Long entityId, String description)
+            throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
                      "INSERT INTO audit_log (korisnik_id, akcija, entitet, entitet_id, opis) "
                              + "VALUES (?, ?, ?, ?, ?)")) {
             if (userId == null) {

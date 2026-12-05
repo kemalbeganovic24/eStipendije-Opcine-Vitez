@@ -16,9 +16,11 @@ public class SceneNavigator {
 
     public static void init(Stage primaryStage) {
         stage = primaryStage;
+        stage.setMinWidth(800);
+        stage.setMinHeight(520);
     }
 
-    public static void show(String fxmlFile, String title) throws IOException {
+    public static <T> T show(String fxmlFile, String title) throws IOException {
         FXMLLoader loader = new FXMLLoader(SceneNavigator.class.getResource("/view/" + fxmlFile));
         Parent root = loader.load();
         Scene scene = new Scene(root, 1100, 700);
@@ -26,5 +28,6 @@ public class SceneNavigator {
         stage.setTitle("eStipendija Vitez - " + title);
         stage.setScene(scene);
         stage.show();
+        return loader.getController();
     }
 }

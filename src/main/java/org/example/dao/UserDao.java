@@ -11,22 +11,45 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 public class UserDao {
 
-    private static final String SELECT =
-            "SELECT u.id, u.uloga_id, u.ime, u.prezime, u.korisnicko_ime, u.email, u.lozinka_hash, "
-                    + "u.aktivan, u.neuspjeli_pokusaji, u.zakljucan_do, r.sifra AS uloga_sifra "
-                    + "FROM korisnici u JOIN uloge r ON r.id = u.uloga_id";
+    private static final String COLUMNS =
+            "u.id, u.uloga_id, u.ime, u.prezime, u.korisnicko_ime, u.email, u.aktivan, r.sifra AS uloga_sifra";
+    private static final String FROM = " FROM korisnici u JOIN uloge r ON r.id = u.uloga_id";
 
     public Optional<AuthUser> findByUsername(String username) throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection();
-             PreparedStatement ps = c.prepareStatement(SELECT + " WHERE u.korisnicko_ime = ?")) {
+        String sql = "SELECT " + COLUMNS + ", u.lozinka_hash, u.neuspjeli_pokusaji, u.zakljucan_do"
+                + FROM + " WHERE u.korisnicko_ime = ?";
+        try (Connection c = DatabaseConnection.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, username);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                AuthUser account = map(rs);
+                account.user().setLozinkaHash(rs.getString("lozinka_hash"));
+                account.user().setNeuspjeliPokusaji(rs.getInt("neuspjeli_pokusaji"));
+                Timestamp lockedUntil = rs.getTimestamp("zakljucan_do");
+                if (lockedUntil != null) {
+                    account.user().setZakljucanDo(lockedUntil.toLocalDateTime());
+                }
+                return Optional.of(account);
             }
+        }
+    }
+
+    public List<AuthUser> findAll(Connection connection) throws SQLException {
+        String sql = "SELECT " + COLUMNS + FROM + " ORDER BY u.prezime, u.ime, u.korisnicko_ime";
+        try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(sql)) {
+            List<AuthUser> accounts = new ArrayList<>();
+            while (rows.next()) {
+                accounts.add(map(rows));
+            }
+            return accounts;
         }
     }
 
@@ -53,10 +76,16 @@ public class UserDao {
 
     public long insert(String ime, String prezime, String korisnickoIme, String email,
                        String lozinkaHash, Role role) throws SQLException {
+        try (Connection c = DatabaseConnection.getConnection()) {
+            return insert(c, ime, prezime, korisnickoIme, email, lozinkaHash, role);
+        }
+    }
+
+    public long insert(Connection c, String ime, String prezime, String korisnickoIme, String email,
+                       String lozinkaHash, Role role) throws SQLException {
         String sql = "INSERT INTO korisnici (uloga_id, ime, prezime, korisnicko_ime, email, lozinka_hash) "
                 + "VALUES ((SELECT id FROM uloge WHERE sifra = ?), ?, ?, ?, ?, ?)";
-        try (Connection c = DatabaseConnection.getConnection();
-             PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, role.name());
             ps.setString(2, ime);
             ps.setString(3, prezime);
@@ -65,8 +94,49 @@ public class UserDao {
             ps.setString(6, lozinkaHash);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
-                keys.next();
+                if (!keys.next()) {
+                    throw new SQLException("Baza nije vratila ID novog korisnika.");
+                }
                 return keys.getLong(1);
+            }
+        }
+    }
+
+    public Optional<String> lockActiveAccount(Connection c, long id, Role role) throws SQLException {
+        String sql = "SELECT lozinka_hash FROM korisnici WHERE id = ? AND aktivan = TRUE "
+                + "AND uloga_id = (SELECT id FROM uloge WHERE sifra = ?) FOR UPDATE";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            ps.setString(2, role.name());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+            }
+        }
+    }
+
+    public boolean deactivate(Connection c, long id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE korisnici SET aktivan = FALSE WHERE id = ? AND aktivan = TRUE")) {
+            ps.setLong(1, id);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    public boolean updatePassword(Connection c, long id, String hash) throws SQLException {
+        String sql = "UPDATE korisnici SET lozinka_hash = ?, neuspjeli_pokusaji = 0, zakljucan_do = NULL "
+                + "WHERE id = ? AND aktivan = TRUE";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, hash);
+            ps.setLong(2, id);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    public void lockAdminRole(Connection c) throws SQLException {
+        try (Statement statement = c.createStatement();
+             ResultSet result = statement.executeQuery("SELECT id FROM uloge WHERE sifra = 'ADMIN' FOR UPDATE")) {
+            if (!result.next()) {
+                throw new SQLException("Uloga ADMIN nedostaje.");
             }
         }
     }
@@ -87,27 +157,32 @@ public class UserDao {
     }
 
     /** Bilježi neuspjeli pokušaj; nakon maxAttempts zaključava račun na lockMinutes minuta. */
-    public void registerFailedLogin(long id, int maxAttempts, int lockMinutes) throws SQLException {
+    public void registerFailedLogin(long id, String hash, int maxAttempts, int lockMinutes) throws SQLException {
         try (Connection c = DatabaseConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(
-                     "UPDATE korisnici SET neuspjeli_pokusaji = neuspjeli_pokusaji + 1, "
-                             + "zakljucan_do = CASE WHEN neuspjeli_pokusaji + 1 >= ? "
-                             + "THEN DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? MINUTE) ELSE zakljucan_do END "
-                             + "WHERE id = ?")) {
+                     "UPDATE korisnici SET neuspjeli_pokusaji = IF(zakljucan_do IS NULL, neuspjeli_pokusaji + 1, 1), "
+                             + "zakljucan_do = CASE WHEN neuspjeli_pokusaji >= ? "
+                             + "THEN DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? MINUTE) ELSE NULL END "
+                             + "WHERE id = ? AND aktivan = TRUE AND CAST(lozinka_hash AS BINARY) = ? "
+                             + "AND (zakljucan_do IS NULL OR zakljucan_do <= UTC_TIMESTAMP(6))")) {
             ps.setInt(1, maxAttempts);
             ps.setInt(2, lockMinutes);
             ps.setLong(3, id);
+            ps.setString(4, hash);
             ps.executeUpdate();
         }
     }
 
-    public void registerSuccessfulLogin(long id) throws SQLException {
+    public boolean registerSuccessfulLogin(long id, String hash) throws SQLException {
         try (Connection c = DatabaseConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(
                      "UPDATE korisnici SET neuspjeli_pokusaji = 0, zakljucan_do = NULL, "
-                             + "zadnja_prijava_at = UTC_TIMESTAMP(6) WHERE id = ?")) {
+                             + "zadnja_prijava_at = UTC_TIMESTAMP(6) WHERE id = ? AND aktivan = TRUE "
+                             + "AND CAST(lozinka_hash AS BINARY) = ? "
+                             + "AND (zakljucan_do IS NULL OR zakljucan_do <= UTC_TIMESTAMP(6))")) {
             ps.setLong(1, id);
-            ps.executeUpdate();
+            ps.setString(2, hash);
+            return ps.executeUpdate() == 1;
         }
     }
 
@@ -118,14 +193,9 @@ public class UserDao {
                 rs.getString("prezime"),
                 rs.getString("korisnicko_ime"),
                 rs.getString("email"),
-                rs.getString("lozinka_hash"),
+                null,
                 rs.getBoolean("aktivan"));
         user.setId(rs.getLong("id"));
-        user.setNeuspjeliPokusaji(rs.getInt("neuspjeli_pokusaji"));
-        Timestamp lockedUntil = rs.getTimestamp("zakljucan_do");
-        if (lockedUntil != null) {
-            user.setZakljucanDo(lockedUntil.toLocalDateTime());
-        }
         return new AuthUser(user, Role.fromSifra(rs.getString("uloga_sifra")));
     }
 }

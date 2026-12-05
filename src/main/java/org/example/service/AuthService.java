@@ -33,12 +33,15 @@ public class AuthService {
             throw new AccountLockedException(
                     "Račun je privremeno zaključan zbog previše pokušaja. Pokušajte kasnije.");
         }
-        if (PasswordUtil.verify(password, auth.user().getLozinkaHash())) {
-            userDao.registerSuccessfulLogin(id);
+        String hash = auth.user().getLozinkaHash();
+        if (PasswordUtil.verify(password, hash)) {
+            if (!userDao.registerSuccessfulLogin(id, hash)) {
+                return Optional.empty();
+            }
             auditDao.log(id, "LOGIN", "korisnici", id, "Uspjesna prijava");
             return found;
         }
-        userDao.registerFailedLogin(id, MAX_ATTEMPTS, LOCK_MINUTES);
+        userDao.registerFailedLogin(id, hash, MAX_ATTEMPTS, LOCK_MINUTES);
         auditDao.log(id, "LOGIN_FAILED", "korisnici", id, "Pogresna lozinka");
         return Optional.empty();
     }

@@ -11,6 +11,7 @@ import org.example.service.AccountLockedException;
 import org.example.service.AuthService;
 import org.example.util.SceneNavigator;
 import org.example.util.Session;
+import org.example.util.ThemeManager;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -21,8 +22,15 @@ public class LoginController {
     @FXML private PasswordField passwordField;
     @FXML private Label errorLabel;
     @FXML private Button loginButton;
+    @FXML private Button registerButton;
+    @FXML private Button themeButton;
 
     private final AuthService authService = new AuthService();
+
+    @FXML
+    private void initialize() {
+        ThemeManager.configureToggle(themeButton);
+    }
 
     @FXML
     private void onLogin() {
@@ -34,6 +42,7 @@ public class LoginController {
         }
 
         loginButton.setDisable(true);
+        registerButton.setDisable(true);
         Task<Optional<AuthUser>> task = new Task<>() {
             @Override
             protected Optional<AuthUser> call() throws Exception {
@@ -42,6 +51,7 @@ public class LoginController {
         };
         task.setOnSucceeded(e -> {
             loginButton.setDisable(false);
+            registerButton.setDisable(false);
             Optional<AuthUser> result = task.getValue();
             if (result.isPresent()) {
                 Session.setCurrentUser(result.get());
@@ -49,6 +59,7 @@ public class LoginController {
                 try {
                     SceneNavigator.show("main.fxml", "Početna");
                 } catch (IOException ex) {
+                    Session.clear();
                     showError("Greška pri otvaranju glavnog prozora.");
                 }
             } else {
@@ -57,6 +68,7 @@ public class LoginController {
         });
         task.setOnFailed(e -> {
             loginButton.setDisable(false);
+            registerButton.setDisable(false);
             Throwable cause = task.getException();
             if (cause instanceof AccountLockedException) {
                 showError(cause.getMessage());
@@ -70,8 +82,21 @@ public class LoginController {
     }
 
     private void showError(String message) {
-        errorLabel.setText(message);
-        errorLabel.setVisible(true);
-        errorLabel.setManaged(true);
+        AccountTask.message(errorLabel, message, true);
+    }
+
+    @FXML
+    private void onRegister() {
+        try {
+            SceneNavigator.show("registration.fxml", "Registracija studenta");
+        } catch (IOException exception) {
+            showError("Ekran za registraciju nije dostupan.");
+        }
+    }
+
+    void showRegistered(String username) {
+        usernameField.setText(username);
+        AccountTask.success(errorLabel, "Račun je kreiran. Prijavite se za nastavak.");
+        passwordField.requestFocus();
     }
 }

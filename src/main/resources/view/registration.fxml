@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.RegistrationController">
+    <top>
+        <HBox styleClass="app-header" alignment="CENTER_LEFT" spacing="10">
+            <Label text="eStipendija Vitez" styleClass="brand"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="themeButton" styleClass="quiet"/>
+        </HBox>
+    </top>
+    <center>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+            <StackPane alignment="TOP_CENTER">
+                <padding><Insets top="18" right="20" bottom="20" left="20"/></padding>
+                <VBox fx:id="registrationForm" spacing="14" maxWidth="960">
+                    <Label text="Registracija studenta" styleClass="page-title"/>
+                    <GridPane hgap="14">
+                        <columnConstraints>
+                            <ColumnConstraints percentWidth="56" hgrow="ALWAYS"/>
+                            <ColumnConstraints percentWidth="44" hgrow="ALWAYS"/>
+                        </columnConstraints>
+                        <VBox styleClass="card" spacing="10" GridPane.columnIndex="0">
+                            <Label text="Lični i kontaktni podaci" styleClass="section-title"/>
+                            <GridPane hgap="12" vgap="10">
+                                <columnConstraints>
+                                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                                </columnConstraints>
+                                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                                    <Label text="Ime" labelFor="${firstName}" styleClass="field-label"/>
+                                    <TextField fx:id="firstName" promptText="Npr. Lejla"/>
+                                </VBox>
+                                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                                    <Label text="Prezime" labelFor="${lastName}" styleClass="field-label"/>
+                                    <TextField fx:id="lastName" promptText="Npr. Primjer"/>
+                                </VBox>
+                            </GridPane>
+                            <VBox spacing="4">
+                                <Label text="Datum rođenja" styleClass="field-label"/>
+                                <HBox spacing="8">
+                                    <ComboBox fx:id="birthDay" promptText="Dan" accessibleText="Dan rođenja"
+                                              minWidth="76" prefWidth="76"/>
+                                    <ComboBox fx:id="birthMonth" promptText="Mjesec" accessibleText="Mjesec rođenja"
+                                              minWidth="100" prefWidth="140" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+                                    <ComboBox fx:id="birthYear" promptText="Godina" accessibleText="Godina rođenja"
+                                              accessibleHelp="Upišite godinu ili je odaberite s liste."
+                                              editable="true" visibleRowCount="10" minWidth="105" prefWidth="105"/>
+                                </HBox>
+                            </VBox>
+                            <VBox spacing="4">
+                                <Label text="JMBG" labelFor="${jmbg}" styleClass="field-label"/>
+                                <TextField fx:id="jmbg" promptText="13 cifara"/>
+                            </VBox>
+                            <VBox spacing="4">
+                                <Label text="Adresa" labelFor="${address}" styleClass="field-label"/>
+                                <TextField fx:id="address" promptText="Ulica i kućni broj"/>
+                            </VBox>
+                            <GridPane hgap="12" vgap="10">
+                                <columnConstraints>
+                                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                                    <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                                </columnConstraints>
+                                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                                    <Label text="Mjesto" labelFor="${town}" styleClass="field-label"/>
+                                    <TextField fx:id="town" promptText="Npr. Vitez"/>
+                                </VBox>
+                                <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                                    <Label text="Općina" labelFor="${municipality}" styleClass="field-label"/>
+                                    <TextField fx:id="municipality" promptText="Npr. Vitez"/>
+                                </VBox>
+                            </GridPane>
+                            <VBox spacing="4">
+                                <Label text="Telefon (opcionalno)" labelFor="${phone}" styleClass="field-label"/>
+                                <TextField fx:id="phone" promptText="Npr. 061 123 456"/>
+                            </VBox>
+                        </VBox>
+                        <VBox styleClass="card" spacing="12" GridPane.columnIndex="1">
+                            <Label text="Podaci za prijavu" styleClass="section-title"/>
+                            <VBox spacing="4">
+                                <Label text="Korisničko ime" labelFor="${username}" styleClass="field-label"/>
+                                <TextField fx:id="username" promptText="ime.prezime"/>
+                            </VBox>
+                            <Label text="Predloženo ime možete izmijeniti." styleClass="secondary" wrapText="true"/>
+                            <VBox spacing="4">
+                                <Label text="E-mail" labelFor="${email}" styleClass="field-label"/>
+                                <TextField fx:id="email" promptText="ime@primjer.ba"/>
+                            </VBox>
+                            <VBox spacing="4">
+                                <Label text="Lozinka" labelFor="${password}" styleClass="field-label"/>
+                                <PasswordField fx:id="password" promptText="Najmanje 8 znakova"/>
+                            </VBox>
+                            <VBox spacing="4">
+                                <Label text="Potvrda lozinke" labelFor="${confirmPassword}" styleClass="field-label"/>
+                                <PasswordField fx:id="confirmPassword" promptText="Ponovo unesite lozinku"/>
+                            </VBox>
+                            <Region VBox.vgrow="ALWAYS"/>
+                            <Label fx:id="status" styleClass="status-message" wrapText="true" maxWidth="Infinity" visible="false" managed="false"/>
+                            <Button text="Kreiraj račun" styleClass="primary" defaultButton="true"
+                                    maxWidth="Infinity" onAction="#onRegister"/>
+                            <Button text="Nazad na prijavu" styleClass="quiet" maxWidth="Infinity" onAction="#onBack"/>
+                        </VBox>
+                    </GridPane>
+                </VBox>
+            </StackPane>
+        </ScrollPane>
+    </center>
+</BorderPane>
