@@ -65,7 +65,7 @@ public class StudentDao {
         statement.setString(15, student.getNazivBanke());
     }
 
-    private Student map(ResultSet result) throws SQLException {
+    static Student map(ResultSet result) throws SQLException {
         Student student = new Student();
         student.setId(result.getLong("id"));
         student.setKorisnikId(result.getLong("korisnik_id"));

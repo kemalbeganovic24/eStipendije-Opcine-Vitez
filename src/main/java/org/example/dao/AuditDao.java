@@ -1,11 +1,17 @@
 package org.example.dao;
 
+import org.example.model.AkcijaAuditLog;
+import org.example.model.AuditLog;
 import org.example.util.DatabaseConnection;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
 
 public class AuditDao {
 
@@ -36,6 +42,38 @@ public class AuditDao {
             ps.setString(5, description);
             ps.executeUpdate();
         }
+    }
+
+    public long insert(Connection connection, AuditLog event) throws SQLException {
+        return JdbcQueries.insert(connection, """
+                INSERT INTO audit_log (korisnik_id, akcija, entitet, entitet_id, stara_vrijednost, nova_vrijednost,
+                                      opis, ip_adresa)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, event.getKorisnikId(), event.getAkcija(), event.getEntitet(), event.getEntitetId(),
+                event.getStaraVrijednost(), event.getNovaVrijednost(), event.getOpis(), event.getIpAdresa());
+    }
+
+    public Optional<AuditLog> findById(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM audit_log WHERE id = ?", AuditDao::map, id);
+    }
+
+    public List<AuditLog> findByEntity(Connection connection, String entity, Long entityId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT * FROM audit_log WHERE entitet = ? AND entitet_id <=> ? ORDER BY vrijeme_akcije DESC, id DESC
+                """, AuditDao::map, entity, entityId);
+    }
+
+    private static AuditLog map(ResultSet row) throws SQLException {
+        AuditLog event = new AuditLog(row.getObject("korisnik_id", Long.class), row.getString("uloga_snapshot"),
+                JdbcQueries.readEnum(row, "akcija", AkcijaAuditLog.class), row.getString("entitet"),
+                row.getObject("entitet_id", Long.class));
+        event.setId(row.getLong("id"));
+        event.setStaraVrijednost(row.getString("stara_vrijednost"));
+        event.setNovaVrijednost(row.getString("nova_vrijednost"));
+        event.setOpis(row.getString("opis"));
+        event.setIpAdresa(row.getString("ip_adresa"));
+        event.setVrijemeAkcije(row.getObject("vrijeme_akcije", LocalDateTime.class));
+        return event;
     }
 }
 
