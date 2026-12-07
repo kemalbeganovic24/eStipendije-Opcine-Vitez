@@ -13,8 +13,19 @@ public class AuthService {
     static final int MAX_ATTEMPTS = 5;
     static final int LOCK_MINUTES = 15;
 
-    private final UserDao userDao = new UserDao();
-    private final AuditDao auditDao = new AuditDao();
+
+    private final UserDao userDao;
+    private final AuditDao auditDao;
+
+    public AuthService() {
+        this(new UserDao(), new AuditDao());
+    }
+
+    AuthService(UserDao userDao, AuditDao auditDao) {
+        this.userDao = java.util.Objects.requireNonNull(userDao);
+        this.auditDao = java.util.Objects.requireNonNull(auditDao);
+    }
+
 
     public Optional<AuthUser> login(String username, String password) throws SQLException {
         Optional<AuthUser> found = userDao.findByUsername(username.trim());

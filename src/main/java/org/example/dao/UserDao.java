@@ -4,7 +4,7 @@ import org.example.model.AuthUser;
 import org.example.model.Role;
 import org.example.model.User;
 import org.example.util.DatabaseConnection;
-
+import org.example.util.ConnectionProvider;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -17,6 +17,19 @@ import java.util.Optional;
 
 public class UserDao {
 
+
+    private final ConnectionProvider connectionProvider;
+
+    public UserDao() {
+        this(DatabaseConnection::getConnection);
+    }
+
+    public UserDao(ConnectionProvider connectionProvider) {
+        this.connectionProvider =
+                java.util.Objects.requireNonNull(connectionProvider);
+    }
+
+
     private static final String COLUMNS =
             "u.id, u.uloga_id, u.ime, u.prezime, u.korisnicko_ime, u.email, u.aktivan, r.sifra AS uloga_sifra";
     private static final String FROM = " FROM korisnici u JOIN uloge r ON r.id = u.uloga_id";
@@ -24,7 +37,7 @@ public class UserDao {
     public Optional<AuthUser> findByUsername(String username) throws SQLException {
         String sql = "SELECT " + COLUMNS + ", u.lozinka_hash, u.neuspjeli_pokusaji, u.zakljucan_do"
                 + FROM + " WHERE u.korisnicko_ime = ?";
-        try (Connection c = DatabaseConnection.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+        try (Connection c = connectionProvider.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, username);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
@@ -59,7 +72,7 @@ public class UserDao {
 
     /** Uloge puni db/schema.sql; ovdje se samo provjerava da postoje sve tri. */
     public boolean rolesExist() throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection();
+        try (Connection c = connectionProvider.getConnection();
              Statement st = c.createStatement();
              ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM uloge")) {
             rs.next();
@@ -68,7 +81,7 @@ public class UserDao {
     }
 
     public boolean adminExists() throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection();
+        try (Connection c = connectionProvider.getConnection();
              Statement st = c.createStatement();
              ResultSet rs = st.executeQuery(
                      "SELECT COUNT(*) FROM korisnici u JOIN uloge r ON r.id = u.uloga_id "
@@ -80,7 +93,7 @@ public class UserDao {
 
     public long insert(String ime, String prezime, String korisnickoIme, String email,
                        String lozinkaHash, Role role) throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection()) {
+        try (Connection c = connectionProvider.getConnection()) {
             return insert(c, ime, prezime, korisnickoIme, email, lozinkaHash, role);
         }
     }
@@ -149,7 +162,7 @@ public class UserDao {
 
     /** Je li račun trenutno zaključan (zakljucan_do u budućnosti)? */
     public boolean isLocked(long id) throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection();
+        try (Connection c = connectionProvider.getConnection();
              PreparedStatement ps = c.prepareStatement(
                      "SELECT zakljucan_do IS NOT NULL AND zakljucan_do > UTC_TIMESTAMP(6) "
                              + "FROM korisnici WHERE id = ?")) {
@@ -162,7 +175,7 @@ public class UserDao {
 
     /** Bilježi neuspjeli pokušaj; nakon maxAttempts zaključava račun na lockMinutes minuta. */
     public void registerFailedLogin(long id, String hash, int maxAttempts, int lockMinutes) throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection();
+        try (Connection c = connectionProvider.getConnection();
              PreparedStatement ps = c.prepareStatement(
                      "UPDATE korisnici SET neuspjeli_pokusaji = IF(zakljucan_do IS NULL, neuspjeli_pokusaji + 1, 1), "
                              + "zakljucan_do = CASE WHEN neuspjeli_pokusaji >= ? "
@@ -178,7 +191,7 @@ public class UserDao {
     }
 
     public boolean registerSuccessfulLogin(long id, String hash) throws SQLException {
-        try (Connection c = DatabaseConnection.getConnection();
+        try (Connection c = connectionProvider.getConnection();
              PreparedStatement ps = c.prepareStatement(
                      "UPDATE korisnici SET neuspjeli_pokusaji = 0, zakljucan_do = NULL, "
                              + "zadnja_prijava_at = UTC_TIMESTAMP(6) WHERE id = ? AND aktivan = TRUE "
