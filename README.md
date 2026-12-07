@@ -315,15 +315,6 @@ Ručno pokretanje JDBC integracijskog testa:
 Integracijski test otvara konekciju s bazom i izvršava read-only `SELECT` upit. Za njegovo pokretanje moraju biti dostupne lokalne environment varijable, truststore i Aiven servis.
 
 Integracijski test je isključen iz običnog Maven testiranja kako GitHub CI ne bi zahtijevao lokalne pristupne podatke članova tima.
-
-Za funkcionalne testove DAO sloja koristi zasebnu lokalnu MySQL 8 instancu. Učitaj `db/schema.sql`, zatim
-`db/triggers.sql`. Testovi koriste izmišljene podatke i na kraju svakog testa poništavaju upise.
-Za lokalne kredencijale postavi `VES_DAO_TEST_USER` i `VES_DAO_TEST_PASSWORD` prema svojoj instanci.
-
-```powershell
-.\mvnw.cmd "-Dtest=DaoIntegrationTest" "-Dtest.excluded.groups=" "-Destipendija.test.dao.port=3306" test
-```
-
 ### 3. Pokretanje
 
 ```
