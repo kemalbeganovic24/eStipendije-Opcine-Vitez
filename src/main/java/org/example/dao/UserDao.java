@@ -42,6 +42,10 @@ public class UserDao {
         }
     }
 
+    public Optional<AuthUser> findById(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT " + COLUMNS + FROM + " WHERE u.id = ?", this::map, id);
+    }
+
     public List<AuthUser> findAll(Connection connection) throws SQLException {
         String sql = "SELECT " + COLUMNS + FROM + " ORDER BY u.prezime, u.ime, u.korisnicko_ime";
         try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(sql)) {

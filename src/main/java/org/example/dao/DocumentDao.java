@@ -1,0 +1,125 @@
+package org.example.dao;
+
+import org.example.model.ApplicationDocument;
+import org.example.model.CiklusStudija;
+import org.example.model.OdnosiSeNa;
+import org.example.model.RequiredDocument;
+import org.example.model.StatusDokumenta;
+
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+public final class DocumentDao {
+    public record PdfMetadata(long id, String originalName, String safeName, String storageKey, long sizeBytes,
+                              String sha256, long uploadedBy, LocalDateTime uploadedAt) {
+    }
+
+    public long insertPdf(Connection connection, String originalName, String safeName, String storageKey,
+                          long sizeBytes, String sha256, long uploadedBy) throws SQLException {
+        return JdbcQueries.insert(connection, """
+                INSERT INTO pdf_datoteke (originalni_naziv, sigurni_naziv, storage_kljuc, velicina_bajta,
+                                          sha256_hash, postavio_korisnik_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, originalName, safeName, storageKey, sizeBytes, sha256, uploadedBy);
+    }
+
+    public Optional<PdfMetadata> findPdfById(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM pdf_datoteke WHERE id = ?", row -> new PdfMetadata(
+                row.getLong("id"), row.getString("originalni_naziv"), row.getString("sigurni_naziv"),
+                row.getString("storage_kljuc"), row.getLong("velicina_bajta"), row.getString("sha256_hash"),
+                row.getLong("postavio_korisnik_id"), row.getObject("postavljeno_at", LocalDateTime.class)), id);
+    }
+
+    public long insertRequirement(Connection connection, RequiredDocument requirement) throws SQLException {
+        return JdbcQueries.insert(connection, """
+                INSERT INTO zahtjevi_dokumenata (konkurs_id, kategorija_id, tip_dokumenta_id, obavezan, godina_od,
+                    godina_do, ciklus_studija, maksimalno_bajta, odnosi_se_na, napomena, aktivan)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, requirement.getKonkursId(), requirement.getKategorijaId(), requirement.getTipDokumentaId(),
+                requirement.isObavezan(), requirement.getGodinaOd(), requirement.getGodinaDo(), requirement.getCiklusStudija(),
+                requirement.getMaksimalnoBajta(), requirement.getOdnosiSeNa(), requirement.getNapomena(), requirement.isAktivan());
+    }
+
+    public Optional<RequiredDocument> findRequirementById(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM zahtjevi_dokumenata WHERE id = ?", DocumentDao::mapRequirement, id);
+    }
+
+    public List<RequiredDocument> findRequirementsByCompetitionId(Connection connection, long competitionId) throws SQLException {
+        return JdbcQueries.findAll(connection, "SELECT * FROM zahtjevi_dokumenata WHERE konkurs_id = ? ORDER BY id",
+                DocumentDao::mapRequirement, competitionId);
+    }
+
+    public boolean updateRequirement(Connection connection, RequiredDocument requirement) throws SQLException {
+        return JdbcQueries.modify(connection, """
+                UPDATE zahtjevi_dokumenata SET kategorija_id = ?, tip_dokumenta_id = ?, obavezan = ?, godina_od = ?,
+                    godina_do = ?, ciklus_studija = ?, maksimalno_bajta = ?, odnosi_se_na = ?, napomena = ?, aktivan = ?
+                WHERE id = ?
+                """, requirement.getKategorijaId(), requirement.getTipDokumentaId(), requirement.isObavezan(),
+                requirement.getGodinaOd(), requirement.getGodinaDo(), requirement.getCiklusStudija(),
+                requirement.getMaksimalnoBajta(), requirement.getOdnosiSeNa(), requirement.getNapomena(),
+                requirement.isAktivan(), requirement.getId());
+    }
+
+    public boolean deleteRequirement(Connection connection, long id) throws SQLException {
+        return JdbcQueries.modify(connection, "DELETE FROM zahtjevi_dokumenata WHERE id = ?", id);
+    }
+
+    public long insert(Connection connection, ApplicationDocument document) throws SQLException {
+        return JdbcQueries.insert(connection, """
+                INSERT INTO dokumenti_prijave (prijava_id, zahtjev_dokumenta_id, clan_domacinstva_id, redni_broj,
+                                               verzija, pdf_datoteka_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, document.getPrijavaId(), document.getZahtjevDokumentaId(), document.getClanDomacinstvaId(),
+                document.getRedniBroj(), document.getVerzija(), document.getPdfDatotekaId());
+    }
+
+    public Optional<ApplicationDocument> findById(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM dokumenti_prijave WHERE id = ?", DocumentDao::map, id);
+    }
+
+    public List<ApplicationDocument> findByApplicationId(Connection connection, long applicationId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT * FROM dokumenti_prijave WHERE prijava_id = ?
+                ORDER BY zahtjev_dokumenta_id, clan_domacinstva_id, redni_broj, verzija, id
+                """, DocumentDao::map, applicationId);
+    }
+
+    public boolean review(Connection connection, long id, StatusDokumenta decision, String note, long reviewerId)
+            throws SQLException {
+        if (decision == null || decision == StatusDokumenta.NA_CEKANJU) {
+            throw new IllegalArgumentException("Potrebna je odluka o dokumentu.");
+        }
+        return JdbcQueries.modify(connection, """
+                UPDATE dokumenti_prijave SET status = ?, napomena_komisije = ?, pregledao_korisnik_id = ?
+                WHERE id = ? AND status = 'NA_CEKANJU'
+                """, decision, note, reviewerId, id);
+    }
+
+    private static ApplicationDocument map(ResultSet row) throws SQLException {
+        ApplicationDocument document = new ApplicationDocument(row.getLong("prijava_id"), row.getLong("zahtjev_dokumenta_id"),
+                row.getObject("clan_domacinstva_id", Long.class), row.getLong("pdf_datoteka_id"));
+        document.setId(row.getLong("id"));
+        document.setRedniBroj(row.getInt("redni_broj"));
+        document.setVerzija(row.getInt("verzija"));
+        document.setStatus(JdbcQueries.readEnum(row, "status", StatusDokumenta.class));
+        document.setNapomenaKomisije(row.getString("napomena_komisije"));
+        document.setPregledaoKorisnikId(row.getObject("pregledao_korisnik_id", Long.class));
+        document.setPregledanoAt(row.getObject("pregledano_at", LocalDateTime.class));
+        document.setKreiranAt(row.getObject("kreiran_at", LocalDateTime.class));
+        return document;
+    }
+
+    private static RequiredDocument mapRequirement(ResultSet row) throws SQLException {
+        RequiredDocument requirement = new RequiredDocument(row.getLong("konkurs_id"),
+                row.getObject("kategorija_id", Long.class), row.getInt("tip_dokumenta_id"), row.getBoolean("obavezan"),
+                row.getObject("godina_od", Integer.class), row.getObject("godina_do", Integer.class),
+                JdbcQueries.readEnum(row, "ciklus_studija", CiklusStudija.class), row.getObject("maksimalno_bajta", Long.class),
+                JdbcQueries.readEnum(row, "odnosi_se_na", OdnosiSeNa.class), row.getString("napomena"), row.getBoolean("aktivan"));
+        requirement.setId(row.getLong("id"));
+        return requirement;
+    }
+}
