@@ -1,0 +1,416 @@
+package org.example.dao;
+
+import org.example.model.AkcijaAuditLog;
+import org.example.model.Appeal;
+import org.example.model.Application;
+import org.example.model.ApplicationDocument;
+import org.example.model.Assignment;
+import org.example.model.AuditLog;
+import org.example.model.CiklusStudija;
+import org.example.model.Kategorija;
+import org.example.model.Konkurs;
+import org.example.model.Kriterij;
+import org.example.model.OdnosiSeNa;
+import org.example.model.RequiredDocument;
+import org.example.model.Role;
+import org.example.model.ScoreItem;
+import org.example.model.StatusDodjele;
+import org.example.model.StatusDokumenta;
+import org.example.model.StatusKonkursa;
+import org.example.model.StatusPrijave;
+import org.example.model.StatusUgovora;
+import org.example.model.StatusZalbe;
+import org.example.model.Student;
+import org.example.model.TipKriterija;
+import org.example.model.Ugovor;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Run against a local MySQL instance initialized with db/schema.sql and db/triggers.sql. */
+@Tag("integration")
+@EnabledIfSystemProperty(named = "estipendija.test.dao.port", matches = "[0-9]+")
+class DaoIntegrationTest {
+    private final UserDao users = new UserDao();
+    private final CandidateDao candidates = new CandidateDao();
+    private final CompetitionDao competitions = new CompetitionDao();
+    private final CategoryDao categories = new CategoryDao();
+    private final CriterionDao criteria = new CriterionDao();
+    private final ApplicationDao applications = new ApplicationDao();
+    private final DocumentDao documents = new DocumentDao();
+    private final ScoreDao scores = new ScoreDao();
+    private final AssignmentDao assignments = new AssignmentDao();
+    private final AppealDao appeals = new AppealDao();
+    private final AuditDao audit = new AuditDao();
+    private final ContractDao contracts = new ContractDao();
+    private Connection connection;
+
+    @BeforeEach
+    void openTransaction() throws SQLException {
+        int port = Integer.parseInt(System.getProperty("estipendija.test.dao.port"));
+        connection = DriverManager.getConnection("jdbc:mysql://127.0.0.1:" + port + "/estipendija"
+                        + "?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
+                System.getenv().getOrDefault("VES_DAO_TEST_USER", "root"),
+                System.getenv().getOrDefault("VES_DAO_TEST_PASSWORD", ""));
+        connection.setAutoCommit(false);
+    }
+
+    @AfterEach
+    void rollBack() throws SQLException {
+        if (connection != null) {
+            try (Connection transaction = connection) {
+                transaction.rollback();
+            }
+        }
+    }
+
+    @Test
+    void readsExistingUserAndStudentModelsAndKeepsAuditHistory() throws SQLException {
+        long userId = insertUser("student", Role.STUDENT);
+        var account = users.findById(connection, userId).orElseThrow();
+        assertEquals(Role.STUDENT, account.role());
+        assertNull(account.user().getLozinkaHash());
+        assertTrue(users.findById(connection, 0).isEmpty());
+
+        Student candidate = insertCandidate(userId);
+        assertEquals(candidate.getId(), candidates.findByJmbg(connection, candidate.getJmbg()).orElseThrow().getId());
+        assertNull(candidates.findById(connection, candidate.getId()).orElseThrow().getCiklusStudija());
+        candidate.setTelefon("060-000-0024");
+        candidates.update(connection, userId, candidate);
+        assertEquals(candidate.getTelefon(), new StudentDao().findByUserId(connection, userId).orElseThrow().getTelefon());
+
+        AuditLog event = new AuditLog(userId, null, AkcijaAuditLog.UPDATE, "studenti", candidate.getId());
+        event.setNovaVrijednost("{\"telefon\":\"060-000-0024\"}");
+        event.setOpis("Profil D'Amico");
+        event.setIpAdresa("127.0.0.1");
+        long eventId = audit.insert(connection, event);
+        AuditLog saved = audit.findById(connection, eventId).orElseThrow();
+        assertEquals(event.getOpis(), saved.getOpis());
+        assertEquals("STUDENT", saved.getUlogaSnapshot());
+        assertNotNull(saved.getVrijemeAkcije());
+        assertTrue(saved.getNovaVrijednost().contains(candidate.getTelefon()));
+        assertEquals(eventId, audit.findByEntity(connection, "studenti", candidate.getId()).getFirst().getId());
+        audit.log(connection, null, "OTHER", "VES-24", null, "Provjera");
+        assertEquals("SISTEM", audit.findByEntity(connection, "VES-24", null).getFirst().getUlogaSnapshot());
+    }
+
+    @Test
+    void managesCompetitionConfigurationAndFiltersActiveCriteriaByScope() throws SQLException {
+        long admin = insertUser("admin", Role.ADMIN);
+        Konkurs competition = insertCompetition(admin, StatusKonkursa.NACRT);
+        long competitionId = competition.getId();
+        assertEquals("Konkurs D'Amico", competitions.findById(connection, competitionId).orElseThrow().getNaziv());
+        assertTrue(competitions.findAll(connection).stream().anyMatch(item -> item.getId() == competitionId));
+        Kategorija category = insertCategory(competitionId, "Prvi ciklus");
+        Kategorija other = insertCategory(competitionId, "Drugi ciklus");
+        category.setMinProsjek(new BigDecimal("8.50"));
+        assertTrue(categories.update(connection, category));
+        assertEquals(category.getMinProsjek(), categories.findById(connection, category.getId()).orElseThrow().getMinProsjek());
+        assertEquals(2, categories.findByCompetitionId(connection, competitionId).size());
+
+        long global = insertCriterion(competitionId, null, "Opći kriterij");
+        long scoped = insertCriterion(competitionId, category.getId(), "Kriterij kategorije");
+        long foreign = insertCriterion(competitionId, other.getId(), "Druga kategorija");
+        Kriterij editable = criteria.findById(connection, scoped).orElseThrow();
+        editable.setOpis("Izmijenjeno");
+        assertTrue(criteria.update(connection, editable));
+        assertNull(criteria.findById(connection, global).orElseThrow().getKategorijaId());
+        assertEquals(List.of(global, scoped), criteria.findActiveForCategory(connection, competitionId, category.getId())
+                .stream().map(Kriterij::getId).toList());
+        assertTrue(criteria.findActiveForCategory(connection, competitionId, 0).isEmpty());
+        assertTrue(criteria.deactivate(connection, scoped));
+        assertFalse(criteria.deactivate(connection, scoped));
+        assertEquals(3, criteria.findByCompetitionId(connection, competitionId).size());
+        assertTrue(criteria.delete(connection, foreign));
+        assertTrue(categories.delete(connection, other.getId()));
+
+        competition.setStatus(StatusKonkursa.OTVOREN);
+        competition.setIzmijenioKorisnikId(admin);
+        assertTrue(competitions.update(connection, competition, StatusKonkursa.NACRT));
+        assertFalse(competitions.update(connection, competition, StatusKonkursa.NACRT));
+        assertTrue(competitions.findByStatus(connection, StatusKonkursa.OTVOREN).stream()
+                .anyMatch(item -> item.getId() == competitionId));
+        assertFalse(competitions.deleteDraft(connection, competitionId));
+        assertTrue(competitions.deleteDraft(connection, insertCompetition(admin, StatusKonkursa.NACRT).getId()));
+    }
+
+    @Test
+    void submitsDraftWithDatabaseProtocolAndPreventsStaleUpdates() throws SQLException {
+        Fixture fixture = insertDraft();
+        long id = fixture.application().getId();
+        Application draft = applications.findById(connection, id).orElseThrow();
+        assertEquals(StatusPrijave.DRAFT, draft.getStatus());
+        assertNull(draft.getBrojProtokola());
+        assertNull(draft.getGodinaStudijaSnapshot());
+        Savepoint beforeDelete = connection.setSavepoint();
+        assertTrue(applications.deleteDraft(connection, id));
+        assertTrue(applications.findById(connection, id).isEmpty());
+        connection.rollback(beforeDelete);
+
+        submit(fixture);
+        Application submitted = applications.findByStudentAndCompetition(connection, draft.getStudentId(), draft.getKonkursId())
+                .orElseThrow();
+        assertEquals(CiklusStudija.I, submitted.getCiklusStudijaSnapshot());
+        assertEquals(StatusPrijave.PODNESENA, submitted.getStatus());
+        assertNotNull(submitted.getBrojProtokola());
+        assertNotNull(submitted.getVrijemeZaprimanja());
+        assertEquals(id, applications.findByStudentId(connection, draft.getStudentId()).getFirst().getId());
+        assertEquals(id, applications.findByCompetitionId(connection, draft.getKonkursId()).getFirst().getId());
+        assertFalse(applications.updateStatus(connection, id, StatusPrijave.DRAFT, StatusPrijave.PODNESENA));
+        assertFalse(applications.updateDetails(connection, draft));
+        assertFalse(applications.deleteDraft(connection, id));
+        assertEquals(AkcijaAuditLog.STATUS_CHANGE, audit.findByEntity(connection, "prijave", id).getFirst().getAkcija());
+    }
+
+    @Test
+    void storesAndReviewsDocumentWithItsMetadataAndRollsBackRelatedWrites() throws SQLException {
+        Fixture fixture = insertDraft();
+        long applicationId = fixture.application().getId();
+        RequiredDocument requirement = new RequiredDocument(fixture.competition().getId(), null, 1, true,
+                null, null, null, 2_000L, OdnosiSeNa.STUDENT, null, true);
+        requirement.setId(documents.insertRequirement(connection, requirement));
+        requirement.setNapomena("Ovjerena kopija");
+        assertTrue(documents.updateRequirement(connection, requirement));
+        assertEquals(requirement.getNapomena(), documents.findRequirementById(connection, requirement.getId()).orElseThrow().getNapomena());
+        assertNull(documents.findRequirementsByCompetitionId(connection, fixture.competition().getId()).getFirst().getGodinaOd());
+        RequiredDocument optional = new RequiredDocument(fixture.competition().getId(), null, 2, false,
+                null, null, null, null, OdnosiSeNa.STUDENT, null, true);
+        assertTrue(documents.deleteRequirement(connection, documents.insertRequirement(connection, optional)));
+
+        Savepoint beforeUpload = connection.setSavepoint();
+        long rolledBackPdf = insertPdf(fixture.studentUser(), "temporary");
+        long rolledBackDocument = documents.insert(connection, new ApplicationDocument(applicationId, requirement.getId(), null, rolledBackPdf));
+        connection.rollback(beforeUpload);
+        assertTrue(documents.findPdfById(connection, rolledBackPdf).isEmpty());
+        assertTrue(documents.findById(connection, rolledBackDocument).isEmpty());
+
+        long pdfId = insertPdf(fixture.studentUser(), "application");
+        long documentId = documents.insert(connection, new ApplicationDocument(applicationId, requirement.getId(), null, pdfId));
+        assertEquals("Dokument D'Amico.pdf", documents.findPdfById(connection, pdfId).orElseThrow().originalName());
+        assertNull(documents.findById(connection, documentId).orElseThrow().getPregledanoAt());
+        submit(fixture);
+        assign(fixture);
+        assertTrue(documents.review(connection, documentId, StatusDokumenta.DOPUNA_TRAZENA, "Nedostaje ovjera", fixture.reviewer()));
+        assertFalse(documents.review(connection, documentId, StatusDokumenta.ODOBREN, null, fixture.reviewer()));
+        ApplicationDocument reviewed = documents.findByApplicationId(connection, applicationId).getFirst();
+        assertEquals(StatusDokumenta.DOPUNA_TRAZENA, reviewed.getStatus());
+        assertEquals(fixture.reviewer(), reviewed.getPregledaoKorisnikId());
+        assertNotNull(reviewed.getPregledanoAt());
+        Application supplement = applications.findById(connection, applicationId).orElseThrow();
+        assertEquals(StatusPrijave.DOPUNA_TRAZENA, supplement.getStatus());
+        assertFalse(applications.updateDetails(connection, fixture.application()));
+        supplement.setProsjekOcjenaSnapshot(new BigDecimal("9.00"));
+        assertTrue(applications.updateDetails(connection, supplement));
+    }
+
+    @Test
+    void updatesAssignmentAndPreservesManualScoreDuringRecalculation() throws SQLException {
+        Fixture fixture = insertDraft();
+        submit(fixture);
+        long assignmentId = assign(fixture);
+        long applicationId = fixture.application().getId();
+        assertEquals(assignmentId, assignments.findByApplicationId(connection, applicationId).orElseThrow().getId());
+        assertEquals(assignmentId, assignments.findByReviewerId(connection, fixture.reviewer()).getFirst().getId());
+        assertTrue(assignments.updateStatus(connection, assignmentId, fixture.reviewer(), StatusDodjele.DODIJELJENA,
+                StatusDodjele.U_OBRADI, null));
+
+        long criterionId = insertCriterion(fixture.competition().getId(), fixture.application().getKategorijaId(), "Prosjek");
+        long scoreId = scores.insert(connection, new ScoreItem(applicationId, criterionId, null, new BigDecimal("8.00")));
+        assertNull(scores.findById(connection, scoreId).orElseThrow().getUlaznaVrijednost());
+        assertThrows(SQLException.class, () -> scores.updateAutomatic(connection, scoreId, null, new BigDecimal("21.00")));
+        assertTrue(scores.correct(connection, scoreId, new BigDecimal("9.00"), "Ručna provjera", fixture.reviewer()));
+        assertTrue(scores.updateAutomatic(connection, scoreId, new BigDecimal("7.50"), new BigDecimal("7.50")));
+        ScoreItem score = scores.findByApplicationAndCriterion(connection, applicationId, criterionId).orElseThrow();
+        assertEquals(new BigDecimal("7.50"), score.getAutomatskiBodovi());
+        assertEquals(new BigDecimal("9.00"), score.getKonacniBodovi());
+        assertEquals(fixture.reviewer(), score.getKorigovaoKorisnikId());
+        assertNotNull(score.getKorigovanoAt());
+        assertEquals(scoreId, scores.findByApplicationId(connection, applicationId).getFirst().getId());
+        assertEquals(AkcijaAuditLog.SCORE_OVERRIDE, audit.findByEntity(connection, "bodovi_prijave", scoreId).getFirst().getAkcija());
+
+        assertTrue(assignments.updateStatus(connection, assignmentId, fixture.reviewer(), StatusDodjele.U_OBRADI,
+                StatusDodjele.ZAVRSENA, "Obrađeno"));
+        assertNotNull(assignments.findById(connection, assignmentId).orElseThrow().getZavrsenoAt());
+        long replacement = insertUser("replacement", Role.KOMISIJA);
+        appointReviewer(fixture.competition().getId(), replacement);
+        assertTrue(assignments.reassign(connection, assignmentId, fixture.reviewer(), replacement, fixture.admin(), "Zamjena"));
+        assertFalse(assignments.updateStatus(connection, assignmentId, fixture.reviewer(), StatusDodjele.DODIJELJENA,
+                StatusDodjele.U_OBRADI, null));
+        assertNull(assignments.findById(connection, assignmentId).orElseThrow().getZavrsenoAt());
+    }
+
+    @Test
+    void decidesAppealAndCreatesContractOnlyForPublishedFinalList() throws SQLException {
+        Fixture fixture = insertDraft();
+        submit(fixture);
+        assign(fixture);
+        long applicationId = fixture.application().getId();
+        Ranking preliminary = publishRanking(fixture, 1, "PRELIMINARNA");
+        long appealId = appeals.insert(connection, new Appeal(applicationId, preliminary.id(), "Nedostaju bodovi"));
+        assertNull(appeals.findById(connection, appealId).orElseThrow().getPrilogPdfId());
+        assertEquals(appealId, appeals.findByApplicationId(connection, applicationId).getFirst().getId());
+        assertTrue(appeals.startReview(connection, appealId));
+        assertTrue(appeals.resolve(connection, appealId, StatusZalbe.USVOJENA, "Žalba usvojena", fixture.reviewer()));
+        assertFalse(appeals.resolve(connection, appealId, StatusZalbe.ODBIJENA, "Zakašnjela izmjena", fixture.reviewer()));
+        Appeal decided = appeals.findByRankListId(connection, preliminary.id()).getFirst();
+        assertEquals(StatusZalbe.USVOJENA, decided.getStatus());
+        assertNotNull(decided.getRijesenoAt());
+
+        long template = insertFixture("""
+                INSERT INTO sabloni_ugovora (naziv, verzija, sadrzaj_sablona, kreirao_korisnik_id)
+                VALUES ('VES-24 ugovor', 1, 'Sadržaj testnog ugovora', ?)
+                """, fixture.admin());
+        LocalDate contractDate = LocalDate.now(ZoneOffset.UTC);
+        Ugovor contract = new Ugovor(applicationId, preliminary.itemId(), template, "VES-24/01", "1234567890123456",
+                "Testna banka", contractDate, new BigDecimal("150.00"), 10, fixture.admin());
+        assertThrows(SQLException.class, () -> contracts.insert(connection, contract));
+        contract.setRangStavkaId(publishRanking(fixture, 2, "KONACNA").itemId());
+        long contractId = contracts.insert(connection, contract);
+        Ugovor saved = contracts.findByApplicationId(connection, applicationId).orElseThrow();
+        assertEquals(contractId, saved.getId());
+        assertEquals(new BigDecimal("1500.00"), saved.getUkupniIznos());
+        assertNotNull(saved.getKreiranAt());
+        saved.setMjesecniIznos(new BigDecimal("160.00"));
+        assertTrue(contracts.updateTerms(connection, saved));
+        assertTrue(contracts.updateStatus(connection, contractId, StatusUgovora.NACRT, StatusUgovora.POTPISAN, contractDate, null));
+        saved.setMjesecniIznos(new BigDecimal("170.00"));
+        assertFalse(contracts.updateTerms(connection, saved));
+        assertEquals(StatusUgovora.POTPISAN, contracts.findByNumber(connection, contract.getBrojUgovora()).orElseThrow().getStatus());
+        assertEquals(contractDate, contracts.findById(connection, contractId).orElseThrow().getDatumPotpisivanja());
+        assertEquals(new BigDecimal("1600.00"), contracts.findByCompetitionId(connection, fixture.competition().getId())
+                .getFirst().getUkupniIznos());
+    }
+
+    private long insertUser(String username, Role role) throws SQLException {
+        String uniqueUsername = "ves24.fixture." + username;
+        return users.insert(connection, "Test", "VES-24", uniqueUsername, uniqueUsername + "@example.invalid", "x".repeat(60), role);
+    }
+
+    private Student insertCandidate(long userId) throws SQLException {
+        Student student = new Student(userId, LocalDate.of(2000, 3, 4), "Testna ulica", "Vitez", "Vitez");
+        student.setJmbg("0403000120024");
+        candidates.insert(connection, userId, student);
+        return candidates.findByUserId(connection, userId).orElseThrow();
+    }
+
+    private Konkurs insertCompetition(long admin, StatusKonkursa status) throws SQLException {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC).withNano(0);
+        Konkurs competition = new Konkurs("Konkurs D'Amico", "2026/2027", null, new BigDecimal("10000.00"),
+                10, now.minusDays(1), now.plusDays(1), now.plusDays(2), now.plusDays(3), status, admin);
+        competition.setId(competitions.insert(connection, competition));
+        return competition;
+    }
+
+    private Kategorija insertCategory(long competition, String name) throws SQLException {
+        Kategorija category = new Kategorija(competition, name, null, 5L, null, true);
+        category.setId(categories.insert(connection, category));
+        return category;
+    }
+
+    private long insertCriterion(long competition, Long category, String name) throws SQLException {
+        return criteria.insert(connection, new Kriterij(competition, category, name, null, TipKriterija.FORMULA,
+                "PROSJEK_OCJENA", BigDecimal.ONE, null, new BigDecimal("20.00"), true));
+    }
+
+    private Fixture insertDraft() throws SQLException {
+        long admin = insertUser("admin", Role.ADMIN);
+        long reviewer = insertUser("reviewer", Role.KOMISIJA);
+        long studentUser = insertUser("student", Role.STUDENT);
+        Konkurs competition = insertCompetition(admin, StatusKonkursa.OTVOREN);
+        Kategorija category = insertCategory(competition.getId(), "Redovni studenti");
+        Application application = new Application(insertCandidate(studentUser).getId(), competition.getId(), category.getId());
+        application.setId(applications.insert(connection, application));
+        return new Fixture(competition, application, admin, reviewer, studentUser);
+    }
+
+    private void submit(Fixture fixture) throws SQLException {
+        Application application = fixture.application();
+        application.setCiklusStudijaSnapshot(CiklusStudija.I);
+        application.setGodinaStudijaSnapshot(2);
+        application.setFakultetSnapshot("Testni fakultet");
+        application.setProsjekOcjenaSnapshot(new BigDecimal("8.75"));
+        assertTrue(applications.updateDetails(connection, application));
+        executeFixture("""
+                INSERT INTO clanovi_domacinstva (prijava_id, ime_prezime, srodstvo, godina_rodjenja, status_clana, je_podnosilac)
+                VALUES (?, 'Test VES-24', 'STUDENT', 2000, 'STUDENT_UCENIK', TRUE)
+                """, application.getId());
+        assertTrue(applications.updateStatus(connection, application.getId(), StatusPrijave.DRAFT, StatusPrijave.PODNESENA));
+    }
+
+    private long assign(Fixture fixture) throws SQLException {
+        fixture.competition().setStatus(StatusKonkursa.ZATVOREN);
+        assertTrue(competitions.update(connection, fixture.competition(), StatusKonkursa.OTVOREN));
+        appointReviewer(fixture.competition().getId(), fixture.reviewer());
+        return assignments.insert(connection, new Assignment(fixture.application().getId(), fixture.reviewer(), fixture.admin()));
+    }
+
+    private void appointReviewer(long competition, long reviewer) throws SQLException {
+        executeFixture("INSERT INTO clanovi_komisije_konkursa (konkurs_id, korisnik_id) VALUES (?, ?)", competition, reviewer);
+    }
+
+    private long insertPdf(long uploader, String key) throws SQLException {
+        return documents.insertPdf(connection, "Dokument D'Amico.pdf", key + ".pdf", "ves24/" + key + ".pdf", 1000,
+                "a".repeat(64), uploader);
+    }
+
+    private Ranking publishRanking(Fixture fixture, int version, String type) throws SQLException {
+        long rankingId = insertFixture("""
+                INSERT INTO rang_liste (kategorija_id, verzija_broj, tip_liste, kreirao_korisnik_id) VALUES (?, ?, ?, ?)
+                """, fixture.application().getKategorijaId(), version, type, fixture.admin());
+        long itemId = insertFixture("""
+                INSERT INTO rang_lista_stavke (rang_lista_id, prijava_id, pozicija, ukupno_bodova, ime_studenta_snapshot,
+                    prezime_studenta_snapshot, vrijeme_zaprimanja_snapshot, status_stipendije)
+                SELECT ?, id, 1, 9.00, 'Test', 'VES-24', vrijeme_zaprimanja, 'OSTVARIO' FROM prijave WHERE id = ?
+                """, rankingId, fixture.application().getId());
+        executeFixture("UPDATE rang_liste SET status = 'POTVRDJENA', potvrdio_korisnik_id = ? WHERE id = ?", fixture.admin(), rankingId);
+        executeFixture("UPDATE rang_liste SET status = 'OBJAVLJENA', objavio_korisnik_id = ? WHERE id = ?", fixture.admin(), rankingId);
+        return new Ranking(rankingId, itemId);
+    }
+
+    private long insertFixture(String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            bindFixture(statement, values);
+            assertEquals(1, statement.executeUpdate());
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                assertTrue(keys.next());
+                return keys.getLong(1);
+            }
+        }
+    }
+
+    private void executeFixture(String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindFixture(statement, values);
+            assertEquals(1, statement.executeUpdate());
+        }
+    }
+
+    private void bindFixture(PreparedStatement statement, Object[] values) throws SQLException {
+        for (int index = 0; index < values.length; index++) {
+            statement.setObject(index + 1, values[index]);
+        }
+    }
+
+    private record Fixture(Konkurs competition, Application application, long admin, long reviewer, long studentUser) {
+    }
+
+    private record Ranking(long id, long itemId) {
+    }
+}
