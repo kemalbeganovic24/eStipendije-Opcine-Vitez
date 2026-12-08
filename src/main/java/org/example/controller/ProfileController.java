@@ -7,7 +7,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
-import org.example.model.AuthUser;
+import org.example.model.SessionUser;
 import org.example.model.CiklusStudija;
 import org.example.model.Role;
 import org.example.model.Student;
@@ -61,10 +61,13 @@ public class ProfileController {
 
     @FXML
     private void initialize() {
-        AuthUser actor = Session.getCurrentUser();
+        SessionUser  actor = Session.getCurrentUser();
+        if (actor == null) {
+            throw new SecurityException("Sesija nije aktivna. Prijavite se ponovo.");
+        }
         fullName.setText(actor.fullName());
-        username.setText(actor.user().getKorisnickoIme());
-        email.setText(actor.user().getEmail());
+        username.setText(actor.korisnickoIme());
+        email.setText(actor.email());
         role.setText(actor.role().displayName());
 
         boolean isStudent = actor.role() == Role.STUDENT;

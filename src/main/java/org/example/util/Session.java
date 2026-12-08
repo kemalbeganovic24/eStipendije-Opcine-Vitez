@@ -1,23 +1,43 @@
+
 package org.example.util;
 
 import org.example.model.AuthUser;
+import org.example.model.SessionUser;
 
-public class Session {
+import java.util.Objects;
 
-    private static volatile AuthUser current;
+public final class Session {
+
+    private static volatile SessionUser current;
 
     private Session() {
     }
 
-    public static AuthUser getCurrentUser() {
+    public static SessionUser getCurrentUser() {
         return current;
     }
 
-    public static void setCurrentUser(AuthUser user) {
-        current = user;
+    public static synchronized void setCurrentUser(AuthUser user) {
+        Objects.requireNonNull(user, "Korisnik je obavezan.");
+        current = SessionUser.from(user);
     }
 
-    public static void clear() {
+    public static synchronized void clear() {
         current = null;
     }
+
+
+    public static boolean isCurrent(SessionUser expected) {
+        return expected != null && current == expected;
+    }
+    public static synchronized boolean clearIfCurrent(SessionUser expected) {
+        if (expected == null || current != expected) {
+            return false;
+        }
+
+        current = null;
+        return true;
+    }
+
+
 }

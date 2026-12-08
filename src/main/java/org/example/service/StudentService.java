@@ -3,7 +3,7 @@ package org.example.service;
 import org.example.dao.AuditDao;
 import org.example.dao.StudentDao;
 import org.example.dao.UserDao;
-import org.example.model.AuthUser;
+import org.example.model.SessionUser;
 import org.example.model.Role;
 import org.example.model.Student;
 import org.example.util.PasswordUtil;
@@ -43,29 +43,50 @@ public class StudentService {
     }
 
     public Student loadOwnProfile() throws SQLException {
-        AuthUser actor = Authorization.require(Role.STUDENT);
-        return AccountTransaction.run(connection -> ownProfile(connection, actor));
-    }
+        SessionUser actor = Authorization.require(Role.STUDENT);
 
-    public Student updateOwnProfile(Student input) throws SQLException {
-        AuthUser actor = Authorization.require(Role.STUDENT);
-        return AccountTransaction.run(connection -> {
-            Student current = ownProfile(connection, actor);
-            Student changes = validateDetails(input, current);
-            long userId = actor.user().getId();
-            students.update(connection, userId, changes);
-            audit.log(connection, userId, "UPDATE", "studenti", current.getId(), "Ažuriran studentski profil");
-            return students.findByUserId(connection, userId).orElseThrow();
+        return AccountTransaction.runAuthorized(actor, connection -> {
+            return ownProfile(connection, actor);
         });
     }
 
-    private Student ownProfile(Connection connection, AuthUser actor) throws SQLException {
-        long userId = actor.user().getId();
-        if (users.lockActiveAccount(connection, userId, Role.STUDENT).isEmpty()) {
+
+
+    public Student updateOwnProfile(Student input) throws SQLException {
+        SessionUser actor = Authorization.require(Role.STUDENT);
+
+        return AccountTransaction.runAuthorized(actor, connection -> {
+            Student current = ownProfile(connection, actor);
+            Student changes = validateDetails(input, current);
+            long userId = actor.id();
+            students.update(connection, userId, changes);
+            audit.log(
+                    connection,
+                    userId,
+                    "UPDATE",
+                    "studenti",
+                    current.getId(),
+                    "Ažuriran studentski profil"
+            );
+            return students.findByUserId(connection, userId)
+                    .orElseThrow();
+        });
+    }
+
+
+
+    private Student ownProfile(Connection connection, SessionUser actor)
+            throws SQLException {
+
+        long userId = actor.id();
+
+        if (users.lockActiveAccount(
+                connection, userId, Role.STUDENT).isEmpty()) {
             throw Authorization.accessDenied();
         }
+
         return students.findByUserId(connection, userId)
-                .orElseThrow(() -> new IllegalArgumentException("Uz ovaj račun nije povezan studentski profil."));
+                .orElseThrow();
     }
 
     private Student validateDetails(Student input, Student current) {

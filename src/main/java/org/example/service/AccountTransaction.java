@@ -1,32 +1,75 @@
+
 package org.example.service;
 
+import org.example.model.SessionUser;
 import org.example.util.DatabaseConnection;
-
+import org.example.util.ConnectionProvider;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Objects;
 
 final class AccountTransaction {
 
-    private AccountTransaction() {
-    }
+    private AccountTransaction() {}
 
     static <T> T run(Work<T> work) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
+        return execute(work, null);
+    }
+
+    static <T> T runAuthorized(
+            SessionUser actor,
+            Work<T> work
+    ) throws SQLException {
+        Objects.requireNonNull(actor, "Sesija je obavezna.");
+        Authorization.requireCurrentSession(actor);
+
+        return execute(work, actor);
+    }
+
+
+    private static <T> T execute(
+            Work<T> work,
+            SessionUser actor
+    ) throws SQLException {
+        return execute(work, actor, DatabaseConnection::getConnection);
+    }
+
+    static <T> T execute(
+            Work<T> work,
+            SessionUser actor,
+            ConnectionProvider connectionProvider
+    ) throws SQLException {
+        Objects.requireNonNull(work, "Operacija je obavezna.");
+        Objects.requireNonNull(
+                connectionProvider,
+                "ConnectionProvider je obavezan."
+        );
+
+        try (Connection connection = connectionProvider.getConnection()) {
             connection.setAutoCommit(false);
+
             try {
                 T result = work.execute(connection);
+
+                if (actor != null) {
+                    Authorization.requireCurrentSession(actor);
+                }
+
                 connection.commit();
                 return result;
+
             } catch (SQLException | RuntimeException exception) {
                 try {
                     connection.rollback();
                 } catch (SQLException rollbackFailure) {
                     exception.addSuppressed(rollbackFailure);
                 }
+
                 throw exception;
             }
         }
     }
+
 
     @FunctionalInterface
     interface Work<T> {

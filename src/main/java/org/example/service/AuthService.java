@@ -4,6 +4,7 @@ import org.example.dao.AuditDao;
 import org.example.dao.UserDao;
 import org.example.model.AuthUser;
 import org.example.util.PasswordUtil;
+import org.example.model.SessionUser;
 
 import java.sql.SQLException;
 import java.util.Optional;
@@ -57,8 +58,19 @@ public class AuthService {
         return Optional.empty();
     }
 
+
     public void logout(AuthUser auth) throws SQLException {
-        long id = auth.user().getId();
-        auditDao.log(id, "LOGOUT", "korisnici", id, "Odjava");
+        java.util.Objects.requireNonNull(auth, "Korisnik je obavezan.");
+        logoutById(auth.user().getId());
     }
+
+    public void logout(SessionUser user) throws SQLException {
+        java.util.Objects.requireNonNull(user, "Sesijski korisnik je obavezan.");
+        logoutById(user.id());
+    }
+
+    private void logoutById(long userId) throws SQLException {
+        auditDao.log(userId, "LOGOUT", "korisnici", userId, "Odjava");
+    }
+
 }
