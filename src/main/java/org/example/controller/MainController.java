@@ -6,7 +6,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
-import org.example.model.AuthUser;
+import org.example.model.SessionUser;
 import org.example.model.Role;
 import org.example.service.AuthService;
 import org.example.util.SceneNavigator;
@@ -14,6 +14,7 @@ import org.example.util.Session;
 import org.example.util.ThemeManager;
 
 import java.io.IOException;
+import java.sql.SQLException;
 
 public class MainController {
 
@@ -32,13 +33,21 @@ public class MainController {
 
     @FXML
     private void initialize() {
-        AuthUser user = Session.getCurrentUser();
+        SessionUser user = Session.getCurrentUser();
+
+        if (user == null) {
+            throw new SecurityException("Sesija nije aktivna. Prijavite se ponovo.");
+        }
+
         welcomeLabel.setText("Dobrodošli, " + user.fullName());
         welcomeRole.setText(user.role().displayName());
+
         ThemeManager.configureToggle(themeButton);
+
         boolean isAdmin = user.role() == Role.ADMIN;
         usersItem.setVisible(isAdmin);
         usersItem.setManaged(isAdmin);
+
         activeItem = homeItem;
     }
 
@@ -79,21 +88,30 @@ public class MainController {
         AccountTask.message(navigationStatus, "", false);
     }
 
+
     @FXML
     private void onLogout() throws IOException {
-        AuthUser user = Session.getCurrentUser();
+        SessionUser user = Session.getCurrentUser();
+
+        // Lokalna sesija se uklanja odmah, nezavisno od baze.
         Session.clear();
+
         if (user != null) {
-            Thread t = new Thread(() -> {
+            Thread thread = new Thread(() -> {
                 try {
                     authService.logout(user);
-                } catch (Exception ignored) {
-                    // odjava ne smije pasti zbog audit loga
+                } catch (SQLException exception) {
+                    // Neuspjeh audit zapisa ne vraća odjavljenu sesiju.
                 }
             }, "logout-audit");
-            t.setDaemon(true);
-            t.start();
+
+            thread.setDaemon(true);
+            thread.start();
         }
+
         SceneNavigator.show("login.fxml", "Prijava");
     }
+
+
+
 }

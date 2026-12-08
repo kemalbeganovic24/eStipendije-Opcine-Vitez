@@ -18,6 +18,7 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 import org.example.model.AuthUser;
+import org.example.model.SessionUser;
 import org.example.model.Role;
 import org.example.service.KorisnikService;
 import org.example.util.Session;
@@ -53,8 +54,11 @@ public class UsersController {
 
     @FXML
     private void initialize() {
-        long actorId = Session.getCurrentUser().user().getId();
-        nameColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().fullName()));
+        SessionUser actor = Session.getCurrentUser();
+        if (actor == null || actor.role() != Role.ADMIN) {
+            throw new SecurityException("Nemate pravo na ovu radnju.");
+        }
+        long actorId = actor.id();        nameColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().fullName()));
         usernameColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().user().getKorisnickoIme()));
         emailColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().user().getEmail()));
         roleColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().role().displayName()));

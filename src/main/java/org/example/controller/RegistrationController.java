@@ -140,7 +140,7 @@ public class RegistrationController {
         String surname = lastName.getText();
         String login = username.getText();
         String mail = email.getText();
-        AccountTask.run(registrationForm, status, () -> {
+        AccountTask.runPublic(registrationForm, status, () -> {
             students.register(name, surname, login, mail, secret, input);
             return null;
         }, ignored -> {
