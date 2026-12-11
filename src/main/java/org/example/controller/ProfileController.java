@@ -15,6 +15,8 @@ import org.example.model.VrstaRacuna;
 import org.example.service.KorisnikService;
 import org.example.service.StudentService;
 import org.example.util.Session;
+import org.example.util.SceneNavigator;
+import java.io.IOException;
 
 import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
@@ -158,14 +160,23 @@ public class ProfileController {
         });
     }
 
+
     @FXML
     private void onChangePassword() {
         String current = currentPassword.getText();
         String replacement = newPassword.getText();
+
         if (!replacement.equals(confirmPassword.getText())) {
-            AccountTask.message(passwordStatus, "Lozinke se ne podudaraju.", true);
+            AccountTask.message(
+                    passwordStatus,
+                    "Lozinke se ne podudaraju.",
+                    true
+            );
             return;
         }
+
+        SessionUser actor = Session.getCurrentUser();
+
         AccountTask.run(passwordForm, passwordStatus, () -> {
             users.changeOwnPassword(current, replacement);
             return null;
@@ -173,7 +184,22 @@ public class ProfileController {
             currentPassword.clear();
             newPassword.clear();
             confirmPassword.clear();
-            AccountTask.success(passwordStatus, "Lozinka je promijenjena.");
+
+            if (Session.clearIfCurrent(actor)) {
+                try {
+                    SceneNavigator.show("login.fxml", "Prijava");
+                } catch (IOException exception) {
+                    AccountTask.message(
+                            passwordStatus,
+                            "Lozinka je promijenjena. "
+                                    + "Odjavljeni ste. "
+                                    + "Ponovo otvorite aplikaciju za prijavu.",
+                            true
+                    );
+                }
+            }
         });
     }
+
+
 }

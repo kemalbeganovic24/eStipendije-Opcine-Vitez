@@ -16,15 +16,29 @@ final class AccountTransaction {
         return execute(work, null);
     }
 
+
     static <T> T runAuthorized(
             SessionUser actor,
             Work<T> work
     ) throws SQLException {
+        return runAuthorized(
+                actor,
+                work,
+                DatabaseConnection::getConnection
+        );
+    }
+
+    static <T> T runAuthorized(
+            SessionUser actor,
+            Work<T> work,
+            ConnectionProvider connectionProvider
+    ) throws SQLException {
         Objects.requireNonNull(actor, "Sesija je obavezna.");
         Authorization.requireCurrentSession(actor);
 
-        return execute(work, actor);
+        return execute(work, actor, connectionProvider);
     }
+
 
 
     private static <T> T execute(
