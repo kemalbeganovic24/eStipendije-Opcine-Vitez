@@ -126,4 +126,39 @@ class JdbcQueriesTest {
         verify(statement).setObject(1, 19L);
         verify(statement).close();
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "' OR '1'='1",
+            "'; DROP TABLE korisnici; --",
+            "admin' --",
+            "test\\' OR 1=1 --"
+    })
+    void suspiciousInputIsBoundAsParameter(String input)
+            throws SQLException {
+
+        String sql =
+                "SELECT id FROM korisnici WHERE korisnicko_ime = ?";
+
+        when(connection.prepareStatement(sql))
+                .thenReturn(statement);
+
+        when(statement.executeQuery())
+                .thenReturn(rows);
+
+        JdbcQueries.findOne(
+                connection,
+                sql,
+                row -> row.getLong("id"),
+                input
+        );
+
+        verify(connection).prepareStatement(sql);
+        verify(statement).setObject(1, input);
+        verify(statement).executeQuery();
+
+        verify(rows).close();
+        verify(statement).close();
+    }
+
 }
