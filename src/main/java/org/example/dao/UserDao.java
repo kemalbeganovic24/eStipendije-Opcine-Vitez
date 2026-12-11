@@ -160,7 +160,6 @@ public class UserDao {
 
     // ---- zaključavanje računa (vrijeme je u UTC, računa ga baza) ----
 
-    /** Je li račun trenutno zaključan (zakljucan_do u budućnosti)? */
     public boolean isLocked(long id) throws SQLException {
         try (Connection c = connectionProvider.getConnection();
              PreparedStatement ps = c.prepareStatement(

@@ -6,6 +6,9 @@ import org.example.model.AuthUser;
 import org.example.model.Role;
 import org.example.model.SessionUser;
 import org.example.util.PasswordUtil;
+import org.example.util.ConnectionProvider;
+import org.example.util.DatabaseConnection;
+import java.util.Objects;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -13,8 +16,28 @@ import java.util.List;
 
 public class KorisnikService {
 
-    private final UserDao users = new UserDao();
-    private final AuditDao audit = new AuditDao();
+    private final UserDao users;
+    private final AuditDao audit;
+    private final ConnectionProvider connectionProvider;
+
+    public KorisnikService() {
+        this(
+                new UserDao(),
+                new AuditDao(),
+                DatabaseConnection::getConnection
+        );
+    }
+
+    KorisnikService(
+            UserDao users,
+            AuditDao audit,
+            ConnectionProvider connectionProvider
+    ) {
+        this.users = Objects.requireNonNull(users);
+        this.audit = Objects.requireNonNull(audit);
+        this.connectionProvider =
+                Objects.requireNonNull(connectionProvider);
+    }
 
     public List<AuthUser> listUsers() throws SQLException {
         SessionUser actor = Authorization.require(Role.ADMIN);
@@ -78,22 +101,58 @@ public class KorisnikService {
         });
     }
 
-    public void changeOwnPassword(String currentPassword, String newPassword) throws SQLException {
+
+    public void changeOwnPassword(
+            String currentPassword,
+            String newPassword
+    ) throws SQLException {
         SessionUser actor = Authorization.require(Role.values());
+
         AccountValidation.password(newPassword);
+
         if (currentPassword == null || currentPassword.isEmpty()) {
-            throw new IllegalArgumentException("Unesite trenutnu lozinku.");
+            throw new IllegalArgumentException(
+                    "Unesite trenutnu lozinku."
+            );
         }
-        AccountTransaction.runAuthorized(actor,connection -> {
-            if (!PasswordUtil.verify(currentPassword, requireActive(connection, actor))) {
-                throw new IllegalArgumentException("Trenutna lozinka nije ispravna.");
+
+        AccountTransaction.runAuthorized(actor, connection -> {
+            String currentHash = requireActive(connection, actor);
+
+            if (!PasswordUtil.verify(currentPassword, currentHash)) {
+                throw new IllegalArgumentException(
+                        "Trenutna lozinka nije ispravna."
+                );
             }
+
+            if (PasswordUtil.verify(newPassword, currentHash)) {
+                throw new IllegalArgumentException(
+                        "Nova lozinka mora biti različita od trenutne."
+                );
+            }
+
+            String newHash = PasswordUtil.hash(newPassword);
             long id = actor.id();
-            users.updatePassword(connection, id, PasswordUtil.hash(newPassword));
-            audit.log(connection, id, "UPDATE", "korisnici", id, "Korisnik je promijenio lozinku");
+
+            if (!users.updatePassword(connection, id, newHash)) {
+                throw new SecurityException(
+                        "Promjena lozinke nije uspjela."
+                );
+            }
+
+            audit.log(
+                    connection,
+                    id,
+                    "UPDATE",
+                    "korisnici",
+                    id,
+                    "Korisnik je promijenio lozinku"
+            );
+
             return null;
-        });
+        },connectionProvider);
     }
+
 
     private String requireActive(Connection connection, SessionUser actor)
             throws SQLException {
