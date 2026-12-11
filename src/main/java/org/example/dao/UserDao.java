@@ -59,35 +59,48 @@ public class UserDao {
         return JdbcQueries.findOne(connection, "SELECT " + COLUMNS + FROM + " WHERE u.id = ?", this::map, id);
     }
 
+
     public List<AuthUser> findAll(Connection connection) throws SQLException {
-        String sql = "SELECT " + COLUMNS + FROM + " ORDER BY u.prezime, u.ime, u.korisnicko_ime";
-        try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(sql)) {
+        String sql = "SELECT " + COLUMNS + FROM
+                + " ORDER BY u.prezime, u.ime, u.korisnicko_ime";
+
+        try (PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet rows = statement.executeQuery()) {
+
             List<AuthUser> accounts = new ArrayList<>();
+
             while (rows.next()) {
                 accounts.add(map(rows));
             }
+
             return accounts;
         }
     }
 
+
     /** Uloge puni db/schema.sql; ovdje se samo provjerava da postoje sve tri. */
     public boolean rolesExist() throws SQLException {
-        try (Connection c = connectionProvider.getConnection();
-             Statement st = c.createStatement();
-             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM uloge")) {
-            rs.next();
-            return rs.getLong(1) >= Role.values().length;
+        String sql = "SELECT COUNT(*) FROM uloge";
+
+        try (Connection connection = connectionProvider.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+
+            return result.next()
+                    && result.getLong(1) >= Role.values().length;
         }
     }
 
     public boolean adminExists() throws SQLException {
-        try (Connection c = connectionProvider.getConnection();
-             Statement st = c.createStatement();
-             ResultSet rs = st.executeQuery(
-                     "SELECT COUNT(*) FROM korisnici u JOIN uloge r ON r.id = u.uloga_id "
-                             + "WHERE r.sifra = 'ADMIN'")) {
-            rs.next();
-            return rs.getLong(1) > 0;
+        String sql = "SELECT COUNT(*) FROM korisnici u "
+                + "JOIN uloge r ON r.id = u.uloga_id "
+                + "WHERE r.sifra = 'ADMIN'";
+
+        try (Connection connection = connectionProvider.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+
+            return result.next() && result.getLong(1) > 0;
         }
     }
 
@@ -150,8 +163,12 @@ public class UserDao {
     }
 
     public void lockAdminRole(Connection c) throws SQLException {
-        try (Statement statement = c.createStatement();
-             ResultSet result = statement.executeQuery("SELECT id FROM uloge WHERE sifra = 'ADMIN' FOR UPDATE")) {
+        String sql = "SELECT id FROM uloge "
+                + "WHERE sifra = 'ADMIN' FOR UPDATE";
+
+        try (PreparedStatement statement = c.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+
             if (!result.next()) {
                 throw new SQLException("Uloga ADMIN nedostaje.");
             }
