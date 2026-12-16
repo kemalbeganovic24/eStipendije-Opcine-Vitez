@@ -35,6 +35,11 @@ public final class CompetitionDao {
                 CompetitionDao::map, status);
     }
 
+    public Optional<Konkurs> findByIdForUpdate(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM konkursi WHERE id = ? FOR UPDATE",
+                CompetitionDao::map, id);
+    }
+
     public boolean update(Connection connection, Konkurs competition, StatusKonkursa expectedStatus) throws SQLException {
         return JdbcQueries.modify(connection, """
                 UPDATE konkursi SET naziv = ?, akademska_godina = ?, opis = ?, ukupan_budzet = ?, broj_stipendija = ?,

@@ -1,0 +1,277 @@
+package org.example.controller;
+
+import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
+import org.example.model.CiklusStudija;
+import org.example.model.IzvorBodovanja;
+import org.example.model.Kategorija;
+import org.example.model.Konkurs;
+import org.example.model.Kriterij;
+import org.example.model.OdnosiSeNa;
+import org.example.model.RequiredDocument;
+import org.example.model.TipDokumenta;
+import org.example.model.TipKriterija;
+import org.example.service.KonkursInputs;
+import org.example.util.DateTimes;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
+
+/** Forme za unos podataka konkursa. Svaka forma vraća čvor za prikaz i čitač unosa. */
+final class KonkursForms {
+
+    record Form<I>(Node node, Supplier<I> reader) {
+    }
+
+    /** Stavka u padajućoj listi: tekst za prikaz i vrijednost. */
+    record Choice<T>(String label, T value) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private KonkursForms() {
+    }
+
+    // ------------------------------------------------------------------ pomoćno
+
+    static VBox field(String label, Node control) {
+        Label caption = new Label(label);
+        caption.getStyleClass().add("field-label");
+        VBox box = new VBox(4, caption, control);
+        box.setFillWidth(true);
+        return box;
+    }
+
+    private static TextField text(String value, String prompt) {
+        TextField field = new TextField(value == null ? "" : value);
+        field.setPromptText(prompt);
+        return field;
+    }
+
+    private static <T> ComboBox<Choice<T>> combo(List<Choice<T>> items, T selected) {
+        ComboBox<Choice<T>> box = new ComboBox<>();
+        box.getItems().setAll(items);
+        box.setMaxWidth(Double.MAX_VALUE);
+        for (Choice<T> item : items) {
+            if (Objects.equals(item.value(), selected)) {
+                box.setValue(item);
+                break;
+            }
+        }
+        if (box.getValue() == null && !items.isEmpty()) {
+            box.setValue(items.get(0));
+        }
+        return box;
+    }
+
+    private static <T> T value(ComboBox<Choice<T>> box) {
+        return box.getValue() == null ? null : box.getValue().value();
+    }
+
+    private static List<Choice<Long>> categoryChoices(List<Kategorija> categories) {
+        List<Choice<Long>> items = new ArrayList<>();
+        items.add(new Choice<>("Cijeli konkurs (sve kategorije)", null));
+        for (Kategorija category : categories) {
+            items.add(new Choice<>(category.getNaziv(), category.getId()));
+        }
+        return items;
+    }
+
+    static String text(String value) {
+        return value == null ? "" : value;
+    }
+
+    // ------------------------------------------------------------------ konkurs
+
+    static Form<KonkursInputs.Competition> competition(Konkurs existing) {
+        TextField name = text(existing == null ? "" : existing.getNaziv(), "npr. Konkurs za stipendije 2026/2027");
+        TextField year = text(existing == null ? "" : existing.getAkademskaGodina(), "2026/2027");
+        TextArea description = new TextArea(existing == null ? "" : text(existing.getOpis()));
+        description.setPrefRowCount(3);
+        description.setWrapText(true);
+        TextField budget = text(existing == null ? "" : KonkursLabels.number(existing.getUkupanBudzet()), "KM");
+        TextField count = text(existing == null ? "" : String.valueOf(existing.getBrojStipendija()), "20");
+        DatePicker from = new DatePicker(existing == null ? null : DateTimes.toLocalDate(existing.getDatumOd()));
+        DatePicker to = new DatePicker(existing == null ? null : DateTimes.toLocalDate(existing.getDatumDo()));
+        DatePicker supplement = new DatePicker(existing == null ? null : DateTimes.toLocalDate(existing.getRokDopune()));
+        DatePicker appeals = new DatePicker(existing == null ? null : DateTimes.toLocalDate(existing.getRokZalbi()));
+        for (DatePicker picker : List.of(from, to, supplement, appeals)) {
+            picker.setMaxWidth(Double.MAX_VALUE);
+        }
+
+        VBox box = new VBox(10,
+                field("Naziv konkursa", name),
+                field("Akademska godina", year),
+                field("Opis (nije obavezan)", description),
+                field("Ukupni budžet (KM)", budget),
+                field("Ukupan broj stipendija", count),
+                field("Početak prijava", from),
+                field("Kraj prijava", to),
+                field("Rok za dopunu dokumenata (nije obavezan)", supplement),
+                field("Rok za žalbe (nije obavezan)", appeals));
+        return new Form<>(box, () -> new KonkursInputs.Competition(name.getText(), year.getText(),
+                description.getText(), budget.getText(), count.getText(), from.getValue(), to.getValue(),
+                supplement.getValue(), appeals.getValue()));
+    }
+
+    // ------------------------------------------------------------------ kategorija
+
+    static Form<KonkursInputs.Category> category(Kategorija existing) {
+        TextField name = text(existing == null ? "" : existing.getNaziv(), "npr. Deficitarna zanimanja");
+        TextArea description = new TextArea(existing == null ? "" : text(existing.getOpis()));
+        description.setPrefRowCount(2);
+        description.setWrapText(true);
+        TextField quota = text(existing == null ? "" : String.valueOf(existing.getKvotaStipendija()), "broj stipendija");
+        TextField minAverage = text(existing == null ? "" : KonkursLabels.number(existing.getMinProsjek()),
+                "npr. 8.00 (nije obavezno)");
+        CheckBox active = new CheckBox("Aktivna");
+        active.setSelected(existing == null || existing.isAktivna());
+
+        VBox box = new VBox(10, field("Naziv", name), field("Opis (nije obavezan)", description),
+                field("Kvota stipendija", quota), field("Minimalni prosjek", minAverage), active);
+        return new Form<>(box, () -> new KonkursInputs.Category(name.getText(), description.getText(),
+                quota.getText(), minAverage.getText(), active.isSelected()));
+    }
+
+    // ------------------------------------------------------------------ kriterij
+
+    static Form<KonkursInputs.Criterion> criterion(Kriterij existing, List<Kategorija> categories,
+                                                   List<IzvorBodovanja> sources) {
+        ComboBox<Choice<Long>> category = combo(categoryChoices(categories),
+                existing == null ? null : existing.getKategorijaId());
+        TextField name = text(existing == null ? "" : existing.getNaziv(), "npr. Prosjek ocjena");
+        TextArea description = new TextArea(existing == null ? "" : text(existing.getOpis()));
+        description.setPrefRowCount(2);
+        description.setWrapText(true);
+
+        List<Choice<TipKriterija>> types = List.of(
+                new Choice<>("Formula (bodovi = vrijednost × koeficijent)", TipKriterija.FORMULA),
+                new Choice<>("Skala (bodovi po intervalima vrijednosti)", TipKriterija.SKALA),
+                new Choice<>("Da/Ne (fiksni bodovi ako je uslov ispunjen)", TipKriterija.DA_NE));
+        ComboBox<Choice<TipKriterija>> type = combo(types, existing == null ? TipKriterija.FORMULA
+                : existing.getTipKriterija());
+
+        ComboBox<Choice<String>> source = new ComboBox<>();
+        source.setMaxWidth(Double.MAX_VALUE);
+        TextField coefficient = text(existing == null ? "" : KonkursLabels.number(existing.getKoeficijent()),
+                "npr. 5");
+        TextField fixed = text(existing == null ? "" : KonkursLabels.number(existing.getFiksniBodovi()), "bodovi");
+        TextField max = text(existing == null ? "" : KonkursLabels.number(existing.getMaxBodova()), "npr. 50");
+        CheckBox active = new CheckBox("Aktivan");
+        active.setSelected(existing == null || existing.isAktivan());
+
+        VBox coefficientBox = field("Koeficijent", coefficient);
+        VBox fixedBox = field("Bodovi za „Da”", fixed);
+
+        Runnable refresh = () -> {
+            TipKriterija selected = value(type);
+            String wanted = selected == TipKriterija.DA_NE ? "BOOL" : "BROJ";
+            String previous = value(source);
+            List<Choice<String>> items = new ArrayList<>();
+            for (IzvorBodovanja item : sources) {
+                if (wanted.equals(item.tipVrijednosti())) {
+                    items.add(new Choice<>(item.naziv(), item.sifra()));
+                }
+            }
+            source.getItems().setAll(items);
+            Choice<String> keep = null;
+            String preferred = previous != null ? previous : existing == null ? null : existing.getIzvorSifra();
+            for (Choice<String> item : items) {
+                if (item.value().equals(preferred)) {
+                    keep = item;
+                }
+            }
+            source.setValue(keep);
+            coefficientBox.setVisible(selected == TipKriterija.FORMULA);
+            coefficientBox.setManaged(selected == TipKriterija.FORMULA);
+            fixedBox.setVisible(selected == TipKriterija.DA_NE);
+            fixedBox.setManaged(selected == TipKriterija.DA_NE);
+        };
+        type.valueProperty().addListener((observable, before, after) -> refresh.run());
+        refresh.run();
+
+        VBox box = new VBox(10, field("Kategorija", category), field("Naziv kriterija", name),
+                field("Opis (nije obavezan)", description), field("Tip kriterija", type),
+                field("Izvor podatka", source), coefficientBox, fixedBox,
+                field("Maksimalni bodovi", max), active);
+        return new Form<>(box, () -> new KonkursInputs.Criterion(value(category), name.getText(),
+                description.getText(), value(type), value(source), coefficient.getText(), fixed.getText(),
+                max.getText(), active.isSelected()));
+    }
+
+    // ------------------------------------------------------------------ zahtijevani dokument
+
+    static Form<KonkursInputs.Requirement> requirement(RequiredDocument existing, List<Kategorija> categories,
+                                                       List<TipDokumenta> documentTypes) {
+        ComboBox<Choice<Long>> category = combo(categoryChoices(categories),
+                existing == null ? null : existing.getKategorijaId());
+        List<Choice<Integer>> typeItems = new ArrayList<>();
+        for (TipDokumenta type : documentTypes) {
+            typeItems.add(new Choice<>(type.naziv(), type.id()));
+        }
+        ComboBox<Choice<Integer>> type = combo(typeItems, existing == null ? null : existing.getTipDokumentaId());
+
+        List<Choice<OdnosiSeNa>> targets = new ArrayList<>();
+        for (OdnosiSeNa target : OdnosiSeNa.values()) {
+            targets.add(new Choice<>(KonkursLabels.appliesTo(target), target));
+        }
+        ComboBox<Choice<OdnosiSeNa>> appliesTo = combo(targets, existing == null ? OdnosiSeNa.STUDENT
+                : existing.getOdnosiSeNa());
+
+        List<Choice<CiklusStudija>> cycles = new ArrayList<>();
+        cycles.add(new Choice<>("Svi ciklusi", null));
+        for (CiklusStudija cycle : CiklusStudija.values()) {
+            cycles.add(new Choice<>(KonkursLabels.cycle(cycle), cycle));
+        }
+        ComboBox<Choice<CiklusStudija>> cycle = combo(cycles, existing == null ? null : existing.getCiklusStudija());
+
+        CheckBox mandatory = new CheckBox("Obavezan dokument");
+        mandatory.setSelected(existing == null || existing.isObavezan());
+        TextField yearFrom = text(existing == null || existing.getGodinaOd() == null ? ""
+                : String.valueOf(existing.getGodinaOd()), "od (1–8)");
+        TextField yearTo = text(existing == null || existing.getGodinaDo() == null ? ""
+                : String.valueOf(existing.getGodinaDo()), "do (1–8)");
+        String sizeText = "";
+        if (existing != null && existing.getMaksimalnoBajta() != null) {
+            sizeText = java.math.BigDecimal.valueOf(existing.getMaksimalnoBajta())
+                    .divide(java.math.BigDecimal.valueOf(1024L * 1024L), 1, java.math.RoundingMode.HALF_UP)
+                    .stripTrailingZeros().toPlainString();
+        }
+        TextField maxMb = text(sizeText, "npr. 5 (nije obavezno)");
+        TextField note = text(existing == null ? "" : existing.getNapomena(), "nije obavezno");
+        CheckBox active = new CheckBox("Aktivan");
+        active.setSelected(existing == null || existing.isAktivan());
+
+        VBox box = new VBox(10, field("Kategorija", category), field("Tip dokumenta", type),
+                field("Odnosi se na", appliesTo), field("Ciklus studija", cycle), mandatory,
+                field("Godina studija od", yearFrom), field("Godina studija do", yearTo),
+                field("Najveća veličina (MB)", maxMb), field("Napomena", note), active);
+        return new Form<>(box, () -> new KonkursInputs.Requirement(value(category), value(type),
+                mandatory.isSelected(), yearFrom.getText(), yearTo.getText(), value(cycle), maxMb.getText(),
+                value(appliesTo), note.getText(), active.isSelected()));
+    }
+
+    // ------------------------------------------------------------------ interval skale
+
+    record Band(String from, String to, String points) {
+    }
+
+    static Form<Band> scaleBand() {
+        TextField from = text("", "npr. 8.00");
+        TextField to = text("", "npr. 8.99");
+        TextField points = text("", "bodovi za ovaj interval");
+        VBox box = new VBox(10, field("Vrijednost od (uključivo)", from), field("Vrijednost do (uključivo)", to),
+                field("Bodovi", points));
+        return new Form<>(box, () -> new Band(from.getText(), to.getText(), points.getText()));
+    }
+}
