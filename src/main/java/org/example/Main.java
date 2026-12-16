@@ -4,6 +4,7 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.TextArea;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 import org.example.service.DataInitializer;
 import org.example.util.SceneNavigator;
@@ -13,6 +14,7 @@ public class Main extends Application {
     @Override
     public void start(Stage stage) throws Exception {
         SceneNavigator.init(stage);
+        stage.getIcons().add(new Image(Main.class.getResourceAsStream("/img/ikonalogo.png")));
         try {
             DataInitializer.ensureAdmin();
         } catch (Exception e) {

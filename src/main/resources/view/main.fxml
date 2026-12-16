@@ -21,6 +21,8 @@
                     onAction="#onHome"/>
             <Button fx:id="usersItem" text="Korisnici" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onUsers"/>
+            <Button fx:id="competitionsItem" text="Konkursi" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onCompetitions"/>
             <Button fx:id="profileItem" text="Moj profil" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onProfile"/>
         </VBox>

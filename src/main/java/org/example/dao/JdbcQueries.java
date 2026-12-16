@@ -73,4 +73,11 @@ final class JdbcQueries {
             statement.setObject(index + 1, value instanceof Enum<?> enumValue ? enumValue.name() : value);
         }
     }
+
+    static int modifyAny(Connection connection, String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bind(statement, values);
+            return statement.executeUpdate();
+        }
+    }
 }

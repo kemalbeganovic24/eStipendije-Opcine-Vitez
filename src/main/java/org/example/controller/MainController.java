@@ -28,12 +28,15 @@ public class MainController {
     @FXML private StackPane content;
     @FXML private Node home;
 
+    @FXML private Button competitionsItem;
+
     private final AuthService authService = new AuthService();
     private Button activeItem;
 
     @FXML
     private void initialize() {
         SessionUser user = Session.getCurrentUser();
+
 
         if (user == null) {
             throw new SecurityException("Sesija nije aktivna. Prijavite se ponovo.");
@@ -48,6 +51,9 @@ public class MainController {
         usersItem.setVisible(isAdmin);
         usersItem.setManaged(isAdmin);
 
+        competitionsItem.setVisible(isAdmin);
+        competitionsItem.setManaged(isAdmin);
+
         activeItem = homeItem;
     }
 
@@ -60,6 +66,13 @@ public class MainController {
     private void onUsers() {
         if (Session.getCurrentUser().role() == Role.ADMIN) {
             loadPage(usersItem, "users.fxml");
+        }
+    }
+
+    @FXML
+    private void onCompetitions() {
+        if (Session.getCurrentUser().role() == Role.ADMIN) {
+            loadPage(competitionsItem, "competitions.fxml");
         }
     }
 

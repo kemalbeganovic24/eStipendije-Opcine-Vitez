@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.CompetitionsController" fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="12">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Konkursi" styleClass="page-title"/>
+            <Label fx:id="competitionCount" styleClass="badge"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Novi konkurs" styleClass="primary" onAction="#onNewCompetition"/>
+        </HBox>
+        <Label fx:id="status" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+        <HBox alignment="CENTER_LEFT" spacing="7">
+            <Button fx:id="editCompetitionButton" text="Uredi osnovne podatke" onAction="#onEditCompetition"/>
+            <Button fx:id="deleteCompetitionButton" text="Obriši nacrt" styleClass="danger"
+                    onAction="#onDeleteCompetition"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Osvježi" styleClass="quiet" onAction="#onRefresh"/>
+        </HBox>
+        <TableView fx:id="competitionsTable" prefHeight="190" minHeight="120"/>
+
+        <VBox fx:id="detail" styleClass="card" spacing="10" visible="false" managed="false">
+            <HBox alignment="CENTER_LEFT" spacing="10">
+                <Label fx:id="detailTitle" styleClass="title" wrapText="true"/>
+                <Label fx:id="detailStatus" styleClass="badge"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="statusButton" text="Otvori konkurs" styleClass="primary" onAction="#onChangeStatus"/>
+            </HBox>
+            <Label fx:id="detailSummary" wrapText="true"/>
+            <Label fx:id="readiness" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+                   visible="false" managed="false"/>
+            <TabPane tabClosingPolicy="UNAVAILABLE" minHeight="300">
+                <Tab text="Kategorije">
+                    <VBox spacing="8">
+                        <padding><Insets top="10"/></padding>
+                        <HBox spacing="7">
+                            <Button fx:id="addCategoryButton" text="Dodaj" onAction="#onAddCategory"/>
+                            <Button fx:id="editCategoryButton" text="Izmijeni" onAction="#onEditCategory"/>
+                            <Button fx:id="deleteCategoryButton" text="Obriši" styleClass="danger"
+                                    onAction="#onDeleteCategory"/>
+                        </HBox>
+                        <TableView fx:id="categoriesTable" prefHeight="230"/>
+                    </VBox>
+                </Tab>
+                <Tab text="Kriteriji bodovanja">
+                    <VBox spacing="8">
+                        <padding><Insets top="10"/></padding>
+                        <HBox spacing="7">
+                            <Button fx:id="addCriterionButton" text="Dodaj" onAction="#onAddCriterion"/>
+                            <Button fx:id="editCriterionButton" text="Izmijeni" onAction="#onEditCriterion"/>
+                            <Button fx:id="scaleButton" text="Skala…" onAction="#onScale"/>
+                            <Button fx:id="deleteCriterionButton" text="Obriši" styleClass="danger"
+                                    onAction="#onDeleteCriterion"/>
+                        </HBox>
+                        <TableView fx:id="criteriaTable" prefHeight="230"/>
+                    </VBox>
+                </Tab>
+                <Tab text="Dokumenti">
+                    <VBox spacing="8">
+                        <padding><Insets top="10"/></padding>
+                        <HBox spacing="7">
+                            <Button fx:id="addRequirementButton" text="Dodaj" onAction="#onAddRequirement"/>
+                            <Button fx:id="editRequirementButton" text="Izmijeni" onAction="#onEditRequirement"/>
+                            <Button fx:id="deleteRequirementButton" text="Obriši" styleClass="danger"
+                                    onAction="#onDeleteRequirement"/>
+                        </HBox>
+                        <TableView fx:id="requirementsTable" prefHeight="230"/>
+                    </VBox>
+                </Tab>
+                <Tab text="Komisija">
+                    <VBox spacing="8">
+                        <padding><Insets top="10"/></padding>
+                        <HBox spacing="7" alignment="CENTER_LEFT">
+                            <ComboBox fx:id="memberChoice" prefWidth="280" promptText="Odaberite člana komisije"/>
+                            <Button fx:id="appointButton" text="Imenuj" onAction="#onAppoint"/>
+                            <Button fx:id="removeMemberButton" text="Ukloni" styleClass="danger"
+                                    onAction="#onRemoveMember"/>
+                        </HBox>
+                        <TableView fx:id="committeeTable" prefHeight="230"/>
+                    </VBox>
+                </Tab>
+            </TabPane>
+        </VBox>
+    </VBox>
+</ScrollPane>
