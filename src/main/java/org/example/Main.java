@@ -6,7 +6,9 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.TextArea;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
+import org.example.controller.SessionTimeout;
 import org.example.service.DataInitializer;
+import org.example.util.InactivityMonitor;
 import org.example.util.SceneNavigator;
 
 public class Main extends Application {
@@ -14,6 +16,7 @@ public class Main extends Application {
     @Override
     public void start(Stage stage) throws Exception {
         SceneNavigator.init(stage);
+        InactivityMonitor.setOnTimeout(() -> Platform.runLater(SessionTimeout::expire));
         stage.getIcons().add(new Image(Main.class.getResourceAsStream("/img/ikonalogo.png")));
         try {
             DataInitializer.ensureAdmin();

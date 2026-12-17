@@ -25,6 +25,7 @@ public class SceneNavigator {
         Parent root = loader.load();
         Scene scene = new Scene(root, 1100, 700);
         ThemeManager.apply(scene);
+        InactivityMonitor.attach(scene);
         stage.setTitle("eStipendija Vitez - " + title);
         stage.setScene(scene);
         stage.show();
