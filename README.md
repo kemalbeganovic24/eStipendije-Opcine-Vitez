@@ -408,19 +408,22 @@ standardni `GITHUB_TOKEN` uz `contents: write`, bez dodatnog ličnog tokena.
 
 ---
 
-## 12. Metodologija razvoja: Scrum
+## 12. Metodologija razvoja: Kanban
 
-**Zašto Scrum:** tim od 3 do 4 člana, zahtjevi koji se pojašnjavaju s općinom tokom rada i potreba za redovnim demonstracijama napretka. Kratke iteracije omogućavaju da povratnu informaciju uvrstimo odmah.
+**Zašto Kanban:** tim od 4 člana radi uz fakultetske obaveze, zahtjevi se pojašnjavaju s općinom tokom rada, a obim posla po sedmici varira. Kontinuirani tok zadataka bez fiksnih sprintova nam omogućava da prioritete mijenjamo kad se pojave nove informacije.
 
 **Kako ga primjenjujemo:**
-- **Sprintovi** od 2 sedmice, planiranje na početku
-- **Product backlog** u YouTracku, prioritizovan metodom MoSCoW
-- **Uloge:** Product Owner, Scrum Master/voditelj projekta, razvojni tim
-- **Događaji:** sprint planning, kratki daily, sprint review s demo prikazom, retrospektiva
-- **Definition of Done:** kod prošao pull request review, testovi prolaze, CI je zelen, zadatak dokumentovan
-- **Praćenje:** YouTrack agile board, burndown, velocity
 
-Dokaz primjene (burndown, retrospektive, export zadataka) nalazi se u `docs/scrum/`.
+* Kanban tabla u YouTracku s kolonama po fazi zadatka (U pripremi, In progress, Done)
+* Svaki zadatak ima nosioca, prioritet (Critical, Major, Normal, Minor) i oznaku VES-n
+* Zadaci se uzimaju s vrha liste prema prioritetu, a novi zadaci se dodaju u backlog tokom rada
+* Rad ide preko feature grana i pull requesta; spajanje na `main` tek kad je CI zelen
+* Verzije se objavljuju kao release-ovi (v0.1.0 do v1.0.0) prema planu milestone-a
+* Praćenje: izvještaji Cumulative flow i Zadaci po članovima u YouTracku
+
+**Definition of Done:** kod je prošao pull request, testovi prolaze, CI je zelen, a zadatak je zatvoren u YouTracku.
+
+Dokaz primjene: YouTrack tabla projekta VES, izvještaji (Cumulative flow, zadaci po članovima) i historija release-ova na GitHubu.
 
 ---
 
