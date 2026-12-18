@@ -110,11 +110,25 @@ class AccountScreensIntegrationTest {
         waitFor(() -> lookup("profileItem") != null);
         fx(() -> {
             assertFalse(lookup("usersItem").isVisible());
+            assertTrue(lookup("candidateItem").isVisible());
             ((Button) lookup("profileItem")).fire();
+            return null;
+        });
+        waitFor(() -> lookup("openCandidate") != null);
+        fx(() -> {
+            ((Button) lookup("openCandidate")).fire();
             return null;
         });
         waitFor(() -> lookup("studentForm") != null && lookup("studentForm").isVisible());
         fx(() -> {
+            assertTrue(lookup("identity").isVisible());
+            assertFalse(lookup("newIdentity").isVisible());
+            type("town", "Promjena");
+            type("average", "8,251");
+            button("Sačuvaj profil").fire();
+            assertTrue(((Label) lookup("studentStatus")).getText().contains("prosjek"));
+            button("Poništi izmjene").fire();
+            assertEquals("Vitez", ((TextField) lookup("town")).getText());
             type("average", "8,25");
             type("account", "123-456-78901234-28");
             ((ChoiceBox<?>) lookup("year")).getSelectionModel().select(3);
@@ -134,6 +148,7 @@ class AccountScreensIntegrationTest {
         });
         waitFor(() -> lookup("usersItem") != null && lookup("usersItem").isVisible());
         fx(() -> {
+            assertFalse(lookup("candidateItem").isVisible());
             ((Button) lookup("usersItem")).fire();
             return null;
         });

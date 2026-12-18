@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="org.example.controller.CandidateController" fx:id="screen" spacing="12">
+    <HBox alignment="CENTER_LEFT" spacing="12">
+        <Label text="Podaci kandidata" styleClass="page-title"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button text="Učitaj ponovo" styleClass="quiet" onAction="#onLoad"/>
+    </HBox>
+    <ScrollPane fitToWidth="true" hbarPolicy="NEVER" VBox.vgrow="ALWAYS" minHeight="0">
+        <VBox fx:id="studentForm" spacing="12" visible="false" managed="false">
+            <padding><Insets right="6" bottom="2"/></padding>
+            <VBox styleClass="card" spacing="10">
+                <Label fx:id="fullName" styleClass="title" wrapText="true"/>
+                <HBox fx:id="identity" styleClass="details" spacing="32">
+                    <VBox spacing="3">
+                        <Label text="JMBG" styleClass="meta-label"/>
+                        <Label fx:id="profileJmbg"/>
+                    </VBox>
+                    <VBox spacing="3">
+                        <Label text="Datum rođenja" styleClass="meta-label"/>
+                        <Label fx:id="profileBirthDate"/>
+                    </VBox>
+                </HBox>
+                <VBox fx:id="newIdentity" spacing="8">
+                    <GridPane hgap="12">
+                        <columnConstraints>
+                            <ColumnConstraints percentWidth="50"/>
+                            <ColumnConstraints percentWidth="50"/>
+                        </columnConstraints>
+                        <VBox spacing="4">
+                            <Label text="JMBG *" labelFor="${jmbg}" styleClass="field-label"/>
+                            <TextField fx:id="jmbg" promptText="13 cifara"/>
+                        </VBox>
+                        <VBox spacing="4" GridPane.columnIndex="1">
+                            <Label text="Datum rođenja *" labelFor="${birthDate}" styleClass="field-label"/>
+                            <TextField fx:id="birthDate" promptText="DD.MM.GGGG."/>
+                        </VBox>
+                    </GridPane>
+                    <Label text="Nakon čuvanja profila ne možete mijenjati JMBG i datum rođenja."
+                           styleClass="secondary" wrapText="true"/>
+                </VBox>
+            </VBox>
+            <VBox styleClass="card" spacing="10">
+                <Label text="Lični i kontaktni podaci" styleClass="section-title"/>
+                <GridPane hgap="12" vgap="10">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                        <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                    </columnConstraints>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                        <Label text="Ime roditelja" labelFor="${parentName}" styleClass="field-label"/>
+                        <TextField fx:id="parentName" promptText="Ime roditelja"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                        <Label text="Telefon" labelFor="${phone}" styleClass="field-label"/>
+                        <TextField fx:id="phone" promptText="Npr. 061 123 456"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0" GridPane.columnSpan="2">
+                        <Label text="Adresa *" labelFor="${address}" styleClass="field-label"/>
+                        <TextField fx:id="address" promptText="Ulica i kućni broj"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="0">
+                        <Label text="Mjesto *" labelFor="${town}" styleClass="field-label"/>
+                        <TextField fx:id="town" promptText="Npr. Vitez"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="1">
+                        <Label text="Općina *" labelFor="${municipality}" styleClass="field-label"/>
+                        <TextField fx:id="municipality" promptText="Npr. Vitez"/>
+                    </VBox>
+                </GridPane>
+            </VBox>
+            <VBox styleClass="card" spacing="10">
+                <Label text="Studij" styleClass="section-title"/>
+                <GridPane hgap="12" vgap="10">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                        <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                    </columnConstraints>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                        <Label text="Univerzitet" labelFor="${university}" styleClass="field-label"/>
+                        <TextField fx:id="university" promptText="Naziv univerziteta"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                        <Label text="Fakultet" labelFor="${faculty}" styleClass="field-label"/>
+                        <TextField fx:id="faculty" promptText="Naziv fakulteta"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0">
+                        <Label text="Smjer" labelFor="${program}" styleClass="field-label"/>
+                        <TextField fx:id="program" promptText="Naziv smjera"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="1">
+                        <Label text="Broj indeksa" labelFor="${index}" styleClass="field-label"/>
+                        <TextField fx:id="index" promptText="Broj indeksa"/>
+                    </VBox>
+                </GridPane>
+                <GridPane hgap="12">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="35"/>
+                        <ColumnConstraints percentWidth="37"/>
+                        <ColumnConstraints percentWidth="28"/>
+                    </columnConstraints>
+                    <VBox spacing="4" GridPane.columnIndex="0">
+                        <Label text="Ciklus studija" labelFor="${cycle}" styleClass="field-label"/>
+                        <ChoiceBox fx:id="cycle" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.columnIndex="1">
+                        <Label text="Godina studija" labelFor="${year}" styleClass="field-label"/>
+                        <ChoiceBox fx:id="year" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.columnIndex="2">
+                        <Label text="Prosjek ocjena" labelFor="${average}" styleClass="field-label"/>
+                        <TextField fx:id="average" promptText="Npr. 8,50"/>
+                    </VBox>
+                </GridPane>
+            </VBox>
+            <VBox styleClass="card" spacing="10">
+                <Label text="Račun za isplatu" styleClass="section-title"/>
+                <GridPane hgap="12" vgap="10">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                        <ColumnConstraints percentWidth="50" hgrow="ALWAYS"/>
+                    </columnConstraints>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                        <Label text="Vrsta računa" labelFor="${accountType}" styleClass="field-label"/>
+                        <ChoiceBox fx:id="accountType" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                        <Label text="Broj računa" labelFor="${account}" styleClass="field-label"/>
+                        <TextField fx:id="account"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0" GridPane.columnSpan="2">
+                        <Label text="Naziv banke" labelFor="${bank}" styleClass="field-label"/>
+                        <TextField fx:id="bank" promptText="Naziv banke"/>
+                    </VBox>
+                </GridPane>
+            </VBox>
+        </VBox>
+    </ScrollPane>
+    <Label fx:id="studentStatus" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+           visible="false" managed="false"/>
+    <HBox alignment="CENTER_LEFT" spacing="10" visible="${studentForm.visible}" managed="${studentForm.visible}">
+        <Label text="* Obavezna polja" styleClass="secondary"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button text="Poništi izmjene" onAction="#onReset"/>
+        <Button fx:id="saveButton" text="Sačuvaj profil" styleClass="primary" onAction="#onSaveProfile"/>
+    </HBox>
+</VBox>

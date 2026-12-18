@@ -6,17 +6,32 @@ import org.example.dao.UserDao;
 import org.example.model.SessionUser;
 import org.example.model.Role;
 import org.example.model.Student;
+import org.example.util.ConnectionProvider;
+import org.example.util.DatabaseConnection;
 import org.example.util.PasswordUtil;
 
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
+import java.util.Optional;
 
 public class StudentService {
 
-    private final UserDao users = new UserDao();
-    private final StudentDao students = new StudentDao();
-    private final AuditDao audit = new AuditDao();
+    private final UserDao users;
+    private final StudentDao students;
+    private final AuditDao audit;
+    private final ConnectionProvider connections;
+
+    public StudentService() {
+        this(new UserDao(), new StudentDao(), new AuditDao(), DatabaseConnection::getConnection);
+    }
+
+    StudentService(UserDao users, StudentDao students, AuditDao audit, ConnectionProvider connections) {
+        this.users = Objects.requireNonNull(users);
+        this.students = Objects.requireNonNull(students);
+        this.audit = Objects.requireNonNull(audit);
+        this.connections = Objects.requireNonNull(connections);
+    }
 
     public void register(String firstName, String lastName, String username, String email, String password,
                          Student input) throws SQLException {
@@ -25,38 +40,52 @@ public class StudentService {
         String login = AccountValidation.username(username);
         String address = AccountValidation.email(email);
         AccountValidation.password(password);
-        String jmbg = StudentValidation.jmbg(input.getJmbg(), input.getDatumRodjenja());
-        Student student = validateDetails(input, null);
-        student.setJmbg(jmbg);
-        student.setDatumRodjenja(input.getDatumRodjenja());
+        Student student = validateNewProfile(input);
         String hash = PasswordUtil.hash(password);
         try {
-            AccountTransaction.run(connection -> {
+            AccountTransaction.execute(connection -> {
                 long id = users.insert(connection, name, surname, login, address, hash, Role.STUDENT);
                 students.insert(connection, id, student);
                 audit.log(connection, id, "INSERT", "korisnici", id, "Registrovan studentski račun");
                 return null;
-            });
+            }, null, connections);
         } catch (SQLException exception) {
             throw AccountValidation.duplicateAsValidation(exception);
         }
     }
 
     public Student loadOwnProfile() throws SQLException {
-        SessionUser actor = Authorization.require(Role.STUDENT);
-
-        return AccountTransaction.runAuthorized(actor, connection -> {
-            return ownProfile(connection, actor);
-        });
+        return findOwnProfile().orElseThrow();
     }
 
+    public Optional<Student> findOwnProfile() throws SQLException {
+        SessionUser actor = Authorization.require(Role.STUDENT);
+        return AccountTransaction.runAuthorized(actor, connection -> ownProfile(connection, actor), connections);
+    }
 
+    public Student createOwnProfile(Student input) throws SQLException {
+        SessionUser actor = Authorization.require(Role.STUDENT);
+        Student profile = validateNewProfile(input);
+        try {
+            return AccountTransaction.runAuthorized(actor, connection -> {
+                if (ownProfile(connection, actor).isPresent()) {
+                    throw new IllegalArgumentException("Profil već postoji. Učitajte podatke ponovo.");
+                }
+                students.insert(connection, actor.id(), profile);
+                Student saved = students.findByUserId(connection, actor.id()).orElseThrow();
+                audit.log(connection, actor.id(), "INSERT", "studenti", saved.getId(), "Kreiran studentski profil");
+                return saved;
+            }, connections);
+        } catch (SQLException exception) {
+            throw AccountValidation.duplicateAsValidation(exception);
+        }
+    }
 
     public Student updateOwnProfile(Student input) throws SQLException {
         SessionUser actor = Authorization.require(Role.STUDENT);
 
         return AccountTransaction.runAuthorized(actor, connection -> {
-            Student current = ownProfile(connection, actor);
+            Student current = ownProfile(connection, actor).orElseThrow();
             Student changes = validateDetails(input, current);
             long userId = actor.id();
             students.update(connection, userId, changes);
@@ -70,23 +99,22 @@ public class StudentService {
             );
             return students.findByUserId(connection, userId)
                     .orElseThrow();
-        });
+        }, connections);
     }
 
-
-
-    private Student ownProfile(Connection connection, SessionUser actor)
-            throws SQLException {
-
-        long userId = actor.id();
-
-        if (users.lockActiveAccount(
-                connection, userId, Role.STUDENT).isEmpty()) {
+    private Optional<Student> ownProfile(Connection connection, SessionUser actor) throws SQLException {
+        if (users.lockActiveAccount(connection, actor.id(), Role.STUDENT).isEmpty()) {
             throw Authorization.accessDenied();
         }
+        return students.findByUserId(connection, actor.id());
+    }
 
-        return students.findByUserId(connection, userId)
-                .orElseThrow();
+    private Student validateNewProfile(Student input) {
+        String jmbg = StudentValidation.jmbg(input.getJmbg(), input.getDatumRodjenja());
+        Student student = validateDetails(input, null);
+        student.setJmbg(jmbg);
+        student.setDatumRodjenja(input.getDatumRodjenja());
+        return student;
     }
 
     private Student validateDetails(Student input, Student current) {
