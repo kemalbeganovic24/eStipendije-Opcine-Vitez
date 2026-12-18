@@ -19,6 +19,8 @@
         <VBox styleClass="sidebar" spacing="5">
             <Button fx:id="homeItem" text="Početna" styleClass="sidebar-item, active" maxWidth="Infinity"
                     onAction="#onHome"/>
+            <Button fx:id="applicationItem" text="Prijava na konkurs" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onApplication"/>
             <Button fx:id="usersItem" text="Korisnici" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onUsers"/>
             <Button fx:id="competitionsItem" text="Konkursi" styleClass="sidebar-item" maxWidth="Infinity"

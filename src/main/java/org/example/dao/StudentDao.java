@@ -47,6 +47,14 @@ public class StudentDao {
         }
     }
 
+    public void updateContact(Connection connection, long userId, String parent, String address, String town,
+                              String municipality, String phone) throws SQLException {
+        JdbcQueries.modify(connection, """
+                UPDATE studenti SET ime_roditelja = ?, adresa = ?, mjesto = ?, opcina = ?, telefon = ?
+                WHERE korisnik_id = ?
+                """, parent, address, town, municipality, phone, userId);
+    }
+
     private void bindDetails(PreparedStatement statement, Student student) throws SQLException {
         statement.setString(1, student.getImeRoditelja());
         statement.setString(2, student.getAdresa());

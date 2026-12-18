@@ -1,0 +1,95 @@
+package org.example.service;
+
+import org.example.model.DraftDocument.Slot;
+import org.example.model.HouseholdMember;
+import org.example.model.HouseholdMember.Income;
+import org.example.model.HouseholdMember.Relation;
+import org.example.model.Konkurs;
+import org.example.model.OdnosiSeNa;
+import org.example.model.RequiredDocument;
+import org.example.model.StatusKonkursa;
+import org.example.service.ApplicationDraft.Studies;
+import org.example.util.DateTimes;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+public final class DraftRules {
+    private DraftRules() {}
+
+    static boolean open(Konkurs competition, LocalDateTime now) {
+        return competition.getStatus() == StatusKonkursa.OTVOREN
+                && !now.isBefore(competition.getDatumOd()) && !now.isAfter(competition.getDatumDo());
+    }
+
+    public static BigDecimal decimal(String text, String label) {
+        String value = text == null ? "" : text.strip();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (!value.matches("[0-9]{1,10}([.,][0-9]{1,2})?")) {
+            throw new IllegalArgumentException(label + " mora biti nenegativan broj s najviše dvije decimale.");
+        }
+        return new BigDecimal(value.replace(',', '.'));
+    }
+
+    public static void validateHousehold(List<HouseholdMember> members) {
+        if (members.stream().filter(HouseholdMember::applicant).count() != 1) {
+            throw new IllegalArgumentException("Kućna lista mora sadržavati jednog podnosioca prijave.");
+        }
+        var keys = new HashSet<Long>();
+        int year = LocalDate.now(DateTimes.LOCAL_ZONE).getYear();
+        for (HouseholdMember member : members) {
+            AccountValidation.required(member.name(), "Ime i prezime člana", 200);
+            if (!keys.add(member.key()) || member.relation() == null || member.status() == null
+                    || member.applicant() != (member.relation() == Relation.STUDENT)) {
+                throw new IllegalArgumentException("Provjerite srodstvo i status članova domaćinstva.");
+            }
+            if (member.birthYear() < 1900 || member.birthYear() > year) {
+                throw new IllegalArgumentException("Godina rođenja mora biti između 1900. i " + year + ".");
+            }
+            for (Income income : member.incomes()) {
+                AccountValidation.optional(income.description(), "Opis primanja", 255);
+                BigDecimal amount = income.amount();
+                if (income.type() == null || amount == null || amount.signum() < 0 || amount.scale() > 2
+                        || amount.compareTo(new BigDecimal("9999999999.99")) > 0) {
+                    throw new IllegalArgumentException("Za svako primanje odaberite vrstu i unesite mjesečni iznos.");
+                }
+            }
+        }
+    }
+
+    public static Map<Slot, RequiredDocument> applicable(List<RequiredDocument> requirements, long categoryId,
+                                                         Studies studies, List<HouseholdMember> members) {
+        Map<Slot, RequiredDocument> result = new LinkedHashMap<>();
+        int year = LocalDate.now(DateTimes.LOCAL_ZONE).getYear();
+        for (RequiredDocument requirement : requirements) {
+            Integer from = requirement.getGodinaOd();
+            Integer to = requirement.getGodinaDo();
+            if (!requirement.isAktivan()
+                    || requirement.getKategorijaId() != null && !Objects.equals(requirement.getKategorijaId(), categoryId)
+                    || requirement.getCiklusStudija() != null && requirement.getCiklusStudija() != studies.cycle()
+                    || from != null && (studies.year() == null || studies.year() < from)
+                    || to != null && (studies.year() == null || studies.year() > to)) {
+                continue;
+            }
+            if (requirement.getOdnosiSeNa() == OdnosiSeNa.STUDENT) {
+                result.put(new Slot(requirement.getId(), null), requirement);
+            } else {
+                // Kućna lista sadrži samo godinu rođenja.
+                for (HouseholdMember member : members) {
+                    if (requirement.getOdnosiSeNa() == OdnosiSeNa.CLAN_DOMACINSTVA || year - member.birthYear() >= 18) {
+                        result.put(new Slot(requirement.getId(), member.key()), requirement);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+}

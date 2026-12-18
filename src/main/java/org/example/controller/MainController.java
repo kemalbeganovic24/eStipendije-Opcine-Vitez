@@ -30,6 +30,7 @@ public class MainController {
     @FXML private Node home;
 
     @FXML private Button competitionsItem;
+    @FXML private Button applicationItem;
 
     private final AuthService authService = new AuthService();
     private Button activeItem;
@@ -48,6 +49,10 @@ public class MainController {
 
         ThemeManager.configureToggle(themeButton);
 
+        boolean canApply = user.role() == Role.STUDENT;
+        applicationItem.setVisible(canApply);
+        applicationItem.setManaged(canApply);
+
         boolean isAdmin = user.role() == Role.ADMIN;
         usersItem.setVisible(isAdmin);
         usersItem.setManaged(isAdmin);
@@ -65,6 +70,14 @@ public class MainController {
     @FXML
     private void onHome() {
         setPage(homeItem, home);
+    }
+
+    @FXML
+    private void onApplication() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.STUDENT) {
+            loadPage(applicationItem, "application.fxml");
+        }
     }
 
     @FXML

@@ -1,0 +1,126 @@
+package org.example.service;
+
+import org.example.model.CiklusStudija;
+import org.example.model.DraftDocument.Slot;
+import org.example.model.HouseholdMember;
+import org.example.model.HouseholdMember.Income;
+import org.example.model.HouseholdMember.IncomeType;
+import org.example.model.HouseholdMember.MemberStatus;
+import org.example.model.HouseholdMember.Relation;
+import org.example.model.Konkurs;
+import org.example.model.OdnosiSeNa;
+import org.example.model.RequiredDocument;
+import org.example.model.Role;
+import org.example.model.StatusKonkursa;
+import org.example.model.AuthUser;
+import org.example.model.User;
+import org.example.service.ApplicationDraft.Studies;
+import org.example.util.Session;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DraftRulesTest {
+    private final HouseholdMember student = new HouseholdMember(0, "Test Student", Relation.STUDENT, 2000,
+            MemberStatus.STUDENT_UCENIK, true, List.of());
+    private final HouseholdMember child = new HouseholdMember(-1, "Test Dijete", Relation.DIJETE, 2020,
+            MemberStatus.DIJETE, false, List.of());
+    private final Studies studies = new Studies("Univerzitet", "Fakultet", null, CiklusStudija.I, 2,
+            new BigDecimal("8.90"));
+
+    @AfterEach
+    void clearSession() {
+        Session.clear();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"KOMISIJA", "ADMIN"})
+    void staffCannotOpenOrSaveDraft(Role role) {
+        var user = new User(1, "Demo", "Test", "demo", "demo@example.invalid", "hash", true);
+        user.setId(1L);
+        Session.setCurrentUser(new AuthUser(user, role));
+        var actor = Session.getCurrentUser();
+        var service = new ApplicationService(() -> fail("Nedozvoljen pristup bazi"), Path.of("."));
+        assertThrows(SecurityException.class, () -> service.available(actor));
+        assertThrows(SecurityException.class, () -> service.open(actor, 1L));
+        assertThrows(SecurityException.class, () -> service.save(actor, null));
+    }
+
+    @Test
+    void onlyOpenCompetitionWithinDatesIsAvailable() {
+        var competition = new Konkurs();
+        var start = LocalDateTime.of(2026, 1, 1, 10, 0);
+        competition.setDatumOd(start);
+        competition.setDatumDo(start.plusDays(1));
+        assertFalse(DraftRules.open(competition, start));
+        competition.setStatus(StatusKonkursa.OTVOREN);
+        assertFalse(DraftRules.open(competition, start.minusSeconds(1)));
+        assertTrue(DraftRules.open(competition, start));
+        assertTrue(DraftRules.open(competition, start.plusDays(1)));
+        assertFalse(DraftRules.open(competition, start.plusDays(1).plusSeconds(1)));
+    }
+
+    @Test
+    void incompleteStudiesCanBeSavedButInvalidAverageCannot() {
+        var empty = new Studies("", "", "", null, null, null);
+        assertNull(empty.validated(false).faculty());
+        assertThrows(IllegalArgumentException.class, () -> empty.validated(true));
+        assertEquals(new BigDecimal("8.90"), DraftRules.decimal(" 8,90 ", "Prosjek"));
+        assertThrows(IllegalArgumentException.class, () ->
+                new Studies(null, null, null, null, null, new BigDecimal("10.01")).validated(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "1.000,00", "8,111", "abc", "1e3"})
+    void badAmountsAreRejected(String value) {
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.decimal(value, "Iznos"));
+    }
+
+    @Test
+    void householdRequiresUniqueKeysOneApplicantAndValidIncome() {
+        assertDoesNotThrow(() -> DraftRules.validateHousehold(List.of(student, child)));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.validateHousehold(List.of(child)));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.validateHousehold(List.of(student, student)));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.validateHousehold(List.of(student, child, child)));
+        var invalid = new HouseholdMember(-2, "Test", Relation.OTAC, 1980, MemberStatus.ZAPOSLEN, false,
+                List.of(new Income(IncomeType.PLATA, null, new BigDecimal("-1"))));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.validateHousehold(List.of(student, invalid)));
+    }
+
+    @Test
+    void documentsMatchCategoryYearCycleScopeAndActiveFlag() {
+        var general = requirement(1, OdnosiSeNa.STUDENT);
+        var family = requirement(2, OdnosiSeNa.CLAN_DOMACINSTVA);
+        family.setKategorijaId(5L);
+        var adult = requirement(3, OdnosiSeNa.SVI_PUNOLJETNI);
+        var inactive = requirement(4, OdnosiSeNa.STUDENT);
+        inactive.setAktivan(false);
+        var requirements = List.of(general, family, adult, inactive);
+        var members = List.of(student, child);
+        assertEquals(Set.of(new Slot(1, null), new Slot(2, 0L), new Slot(2, -1L), new Slot(3, 0L)),
+                DraftRules.applicable(requirements, 5, studies, members).keySet());
+        assertEquals(Set.of(new Slot(1, null), new Slot(3, 0L)),
+                DraftRules.applicable(requirements, 6, studies, members).keySet());
+        for (var other : List.of(new Studies(null, null, null, CiklusStudija.II, 2, null),
+                new Studies(null, null, null, CiklusStudija.I, 3, null),
+                new Studies(null, null, null, CiklusStudija.I, 1, null))) {
+            assertTrue(DraftRules.applicable(requirements, 5, other, members).isEmpty());
+        }
+    }
+
+    private RequiredDocument requirement(long id, OdnosiSeNa target) {
+        var requirement = new RequiredDocument(1L, null, 1, true, 2, 2, CiklusStudija.I, null, target, null, true);
+        requirement.setId(id);
+        return requirement;
+    }
+}

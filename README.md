@@ -52,6 +52,9 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - Statusi konkursa: nacrt, otvoren, zatvoren, objavljen, arhiviran
 
 ### Prijave i dokumenti
+- U desktop aplikaciji student otvara **Prijava na konkurs**, bira otvoreni konkurs i kategoriju te prolazi kroz **Lične podatke**, **Školovanje**, **Porodicu** i **Dokumente**. Dugme **Sačuvaj nacrt** sprema prijavu u statusu `DRAFT`. Ponovnim izborom istog konkursa nastavlja se postojeći nacrt. Podnošenje i dodjela broja protokola su zaseban korak.
+- Kontaktni podaci se čuvaju na studentskom profilu. Podaci o studiju se preuzimaju iz profila pri prvom unosu, a daljnje izmjene važe samo za tu prijavu. Kućna lista uključuje podnosioca i primanja po članu.
+- PDF prilozi nacrta se pri čuvanju kopiraju u `~/.estipendija/documents`, a u bazu se upisuju metapodaci. Drugi direktorij može se zadati preko `app.documents.dir` u `application-local.properties`. Za rad s istim prilozima na više računara potrebno je zajedničko spremište. Za demonstraciju koristiti isključivo izmišljene podatke.
 - Student sam podnosi prijavu: lični podaci, studij, kategorija, članovi domaćinstva i primanja
 - Sistem automatski dodjeljuje broj prijave, bilježi vrijeme zaprimanja i provjerava rok konkursa
 - Zaštita od dvostrukih prijava: jedan student ima jednu prijavu po konkursu

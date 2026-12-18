@@ -2,6 +2,7 @@ package org.example.dao;
 
 import org.example.model.ApplicationDocument;
 import org.example.model.CiklusStudija;
+import org.example.model.DraftDocument;
 import org.example.model.OdnosiSeNa;
 import org.example.model.RequiredDocument;
 import org.example.model.StatusDokumenta;
@@ -81,11 +82,41 @@ public final class DocumentDao {
         return JdbcQueries.findOne(connection, "SELECT * FROM dokumenti_prijave WHERE id = ?", DocumentDao::map, id);
     }
 
+    public List<DraftDocument> findDraftDocuments(Connection connection, long applicationId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.verzija, f.originalni_naziv
+                FROM dokumenti_prijave d JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
+                WHERE d.prijava_id = ? AND d.redni_broj = 1 ORDER BY d.verzija
+                """, row -> new DraftDocument(new DraftDocument.Slot(row.getLong("zahtjev_dokumenta_id"),
+                row.getObject("clan_domacinstva_id", Long.class)), row.getString("originalni_naziv"),
+                row.getInt("verzija")), applicationId);
+    }
+
     public List<ApplicationDocument> findByApplicationId(Connection connection, long applicationId) throws SQLException {
         return JdbcQueries.findAll(connection, """
                 SELECT * FROM dokumenti_prijave WHERE prijava_id = ?
                 ORDER BY zahtjev_dokumenta_id, clan_domacinstva_id, redni_broj, verzija, id
                 """, DocumentDao::map, applicationId);
+    }
+
+    public List<String> removeDraftDocument(Connection connection, long applicationId, DraftDocument.Slot slot,
+                                             long userId) throws SQLException {
+        record File(long id, String key) {}
+        List<File> files = JdbcQueries.findAll(connection, """
+                SELECT f.id, f.storage_kljuc FROM dokumenti_prijave d
+                JOIN prijave p ON p.id = d.prijava_id JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
+                WHERE p.id = ? AND p.status = 'DRAFT' AND d.status = 'NA_CEKANJU'
+                  AND d.zahtjev_dokumenta_id = ? AND d.clan_domacinstva_id <=> ?
+                  AND d.redni_broj = 1 AND f.postavio_korisnik_id = ?
+                """, row -> new File(row.getLong(1), row.getString(2)), applicationId, slot.requirementId(),
+                slot.memberKey(), userId);
+        for (File file : files) {
+            JdbcQueries.modify(connection, "DELETE FROM dokumenti_prijave WHERE prijava_id = ? AND pdf_datoteka_id = ?",
+                    applicationId, file.id());
+            JdbcQueries.modify(connection, "DELETE FROM pdf_datoteke WHERE id = ? AND postavio_korisnik_id = ?",
+                    file.id(), userId);
+        }
+        return files.stream().map(File::key).toList();
     }
 
     public boolean review(Connection connection, long id, StatusDokumenta decision, String note, long reviewerId)

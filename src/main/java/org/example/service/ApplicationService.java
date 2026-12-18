@@ -1,0 +1,247 @@
+package org.example.service;
+
+import org.example.dao.ApplicationDao;
+import org.example.dao.AuditDao;
+import org.example.dao.CategoryDao;
+import org.example.dao.CompetitionDao;
+import org.example.dao.DocumentDao;
+import org.example.dao.HouseholdDao;
+import org.example.dao.ReferenceDao;
+import org.example.dao.StudentDao;
+import org.example.dao.UserDao;
+import org.example.model.Application;
+import org.example.model.ApplicationDocument;
+import org.example.model.DraftDocument;
+import org.example.model.DraftDocument.Slot;
+import org.example.model.HouseholdMember;
+import org.example.model.Kategorija;
+import org.example.model.Konkurs;
+import org.example.model.RequiredDocument;
+import org.example.model.Role;
+import org.example.model.SessionUser;
+import org.example.model.StatusKonkursa;
+import org.example.model.StatusPrijave;
+import org.example.model.Student;
+import org.example.model.TipDokumenta;
+import org.example.service.ApplicationDraft.Changes;
+import org.example.service.ApplicationDraft.Contact;
+import org.example.service.ApplicationDraft.Studies;
+import org.example.util.ConnectionProvider;
+import org.example.util.DatabaseConnection;
+import org.example.util.DateTimes;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+public class ApplicationService {
+    private final UserDao users = new UserDao();
+    private final StudentDao students = new StudentDao();
+    private final CompetitionDao competitions = new CompetitionDao();
+    private final CategoryDao categories = new CategoryDao();
+    private final ApplicationDao applications = new ApplicationDao();
+    private final HouseholdDao households = new HouseholdDao();
+    private final DocumentDao documents = new DocumentDao();
+    private final ReferenceDao references = new ReferenceDao();
+    private final AuditDao audit = new AuditDao();
+    private final ConnectionProvider connections;
+    private final Path folder;
+
+    public ApplicationService() {
+        this(DatabaseConnection::getConnection, DraftFiles.defaultFolder());
+    }
+
+    ApplicationService(ConnectionProvider connections, Path folder) {
+        this.connections = connections;
+        this.folder = folder;
+    }
+
+    public List<Konkurs> available(SessionUser actor) throws SQLException {
+        requireStudent(actor);
+        return AccountTransaction.runAuthorized(actor, c -> {
+            Student student = owner(c, actor);
+            var unavailable = applications.findByStudentId(c, student.getId()).stream()
+                    .filter(a -> a.getStatus() != StatusPrijave.DRAFT).map(Application::getKonkursId).collect(Collectors.toSet());
+            var now = DateTimes.nowUtc();
+            return competitions.findByStatus(c, StatusKonkursa.OTVOREN).stream()
+                    .filter(k -> DraftRules.open(k, now) && !unavailable.contains(k.getId())).toList();
+        }, connections);
+    }
+
+    public ApplicationDraft open(SessionUser actor, long competitionId) throws SQLException {
+        requireStudent(actor);
+        return AccountTransaction.runAuthorized(actor, c -> load(c, actor, competitionId), connections);
+    }
+
+    public ApplicationDraft save(SessionUser actor, Changes changes) throws SQLException {
+        requireStudent(actor);
+        DraftFiles files = new DraftFiles(folder);
+        boolean committed = false;
+        try {
+            ApplicationDraft saved = AccountTransaction.runAuthorized(actor, c -> {
+                ApplicationDraft current = load(c, actor, changes.competitionId());
+                saveDraft(c, actor, current, changes, files);
+                return load(c, actor, changes.competitionId());
+            }, connections);
+            committed = true;
+            return saved;
+        } finally {
+            files.finish(committed);
+        }
+    }
+
+    private void requireStudent(SessionUser actor) {
+        Authorization.requireCurrentSession(actor);
+        if (actor.role() != Role.STUDENT) {
+            throw Authorization.accessDenied();
+        }
+    }
+
+    private Student owner(Connection c, SessionUser actor) throws SQLException {
+        if (users.lockActiveAccount(c, actor.id(), Role.STUDENT).isEmpty()) {
+            throw Authorization.accessDenied();
+        }
+        return students.findByUserId(c, actor.id())
+                .orElseThrow(() -> new IllegalArgumentException("Prvo popunite podatke studentskog profila."));
+    }
+
+    private ApplicationDraft load(Connection c, SessionUser actor, long competitionId) throws SQLException {
+        Student student = owner(c, actor);
+        competitions.findForApplication(c, competitionId).filter(k -> DraftRules.open(k, DateTimes.nowUtc()))
+                .orElseThrow(() -> new IllegalArgumentException("Konkurs trenutno nije otvoren za prijave."));
+        var options = categories.findByCompetitionId(c, competitionId).stream().filter(Kategorija::isAktivna).toList();
+        var types = references.findDocumentTypes(c).stream().collect(Collectors.toMap(TipDokumenta::id, TipDokumenta::naziv));
+        var requirements = documents.findRequirementsByCompetitionId(c, competitionId);
+        Application app = applications.lockForStudent(c, student.getId(), competitionId).orElse(null);
+        List<HouseholdMember> members = new ArrayList<>();
+        Map<Slot, DraftDocument> attached = new HashMap<>();
+        if (app == null) {
+            app = new Application(student.getId(), competitionId, null);
+            app.setUniverzitetSnapshot(student.getNazivUniverziteta());
+            app.setFakultetSnapshot(student.getNazivFakulteta());
+            app.setSmjerSnapshot(student.getSmjer());
+            app.setCiklusStudijaSnapshot(student.getCiklusStudija());
+            app.setGodinaStudijaSnapshot(student.getGodinaStudija());
+            app.setProsjekOcjenaSnapshot(student.getProsjekOcjena());
+        } else {
+            if (app.getStatus() != StatusPrijave.DRAFT) {
+                throw new IllegalArgumentException("Već ste podnijeli prijavu na ovaj konkurs.");
+            }
+            members.addAll(households.findByApplication(c, app.getId()));
+            for (DraftDocument file : documents.findDraftDocuments(c, app.getId())) {
+                attached.put(file.slot(), file);
+            }
+        }
+        if (members.stream().noneMatch(HouseholdMember::applicant)) {
+            members.addFirst(new HouseholdMember(0, actor.fullName(), HouseholdMember.Relation.STUDENT,
+                    student.getDatumRodjenja().getYear(), HouseholdMember.MemberStatus.STUDENT_UCENIK, true, List.of()));
+        }
+        return new ApplicationDraft(student, app, options, List.copyOf(members), requirements, types, Map.copyOf(attached));
+    }
+
+    private void saveDraft(Connection c, SessionUser actor, ApplicationDraft current, Changes input, DraftFiles files)
+            throws SQLException {
+        Application app = current.application();
+        Student student = current.student();
+        if (!Objects.equals(app.getId(), input.draftId()) || !Objects.equals(app.getAzuriranAt(), input.draftVersion())
+                || !Objects.equals(student.getAzuriranAt(), input.profileVersion())) {
+            throw new IllegalArgumentException("Podaci su u međuvremenu izmijenjeni. Ponovo otvorite prijavu.");
+        }
+        if (current.categories().stream().noneMatch(k -> k.getId() == input.categoryId())) {
+            throw new IllegalArgumentException("Odaberite aktivnu kategoriju ovog konkursa.");
+        }
+        Contact contact = input.contact().validated();
+        Studies studies = input.studies().validated(false);
+        DraftRules.validateHousehold(input.members());
+        var slots = DraftRules.applicable(current.requirements(), input.categoryId(), studies, input.members());
+        if (!slots.keySet().containsAll(input.uploads().keySet())
+                || !current.documents().keySet().containsAll(input.removals())
+                || current.documents().keySet().stream().anyMatch(s -> !slots.containsKey(s) && !input.removals().contains(s))) {
+            throw new IllegalArgumentException("Provjerite priloge koji više ne odgovaraju podacima prijave.");
+        }
+        if (!contact.equals(Contact.from(student))) {
+            students.updateContact(c, actor.id(), contact.parent(), contact.address(), contact.town(),
+                    contact.municipality(), contact.phone());
+            audit.log(c, actor.id(), "UPDATE", "studenti", student.getId(), "Ažuriran kontakt iz nacrta prijave");
+        }
+        app.setKategorijaId(input.categoryId());
+        app.setUniverzitetSnapshot(studies.university());
+        app.setFakultetSnapshot(studies.faculty());
+        app.setSmjerSnapshot(studies.program());
+        app.setCiklusStudijaSnapshot(studies.cycle());
+        app.setGodinaStudijaSnapshot(studies.year());
+        app.setProsjekOcjenaSnapshot(studies.average());
+        boolean creating = app.getId() == null;
+        if (creating) {
+            app.setId(applications.insert(c, app));
+        } else if (!applications.updateDetails(c, app)) {
+            throw new IllegalArgumentException("Nacrt više nije dostupan za izmjene.");
+        }
+        // Veze s prilozima uklanjamo prije brisanja člana na kojeg se odnose.
+        for (Slot slot : input.removals()) {
+            var removed = documents.removeDraftDocument(c, app.getId(), slot, actor.id());
+            if (removed.isEmpty()) {
+                throw new IllegalArgumentException("Dokument se ne može ukloniti iz nacrta.");
+            }
+            removed.forEach(files::removeAfterCommit);
+        }
+        var ids = saveMembers(c, app.getId(), current.members(), input.members());
+        saveUploads(c, actor, current, input, files, slots, ids);
+        audit.log(c, actor.id(), creating ? "INSERT" : "UPDATE", "prijave", app.getId(), "Sačuvan nacrt prijave");
+    }
+
+    private void saveUploads(Connection c, SessionUser actor, ApplicationDraft current, Changes input, DraftFiles files,
+                             Map<Slot, RequiredDocument> slots, Map<Long, Long> ids) throws SQLException {
+        for (var upload : input.uploads().entrySet()) {
+            Slot slot = upload.getKey();
+            RequiredDocument requirement = slots.get(slot);
+            var stored = files.store(upload.getValue(), requirement.getMaksimalnoBajta());
+            long pdf = documents.insertPdf(c, stored.original(), stored.key(), stored.key(), stored.size(),
+                    stored.hash(), actor.id());
+            Long member = slot.memberKey() == null ? null : ids.get(slot.memberKey());
+            var document = new ApplicationDocument(current.application().getId(), slot.requirementId(), member, pdf);
+            DraftDocument previous = current.documents().get(slot);
+            if (previous != null && !input.removals().contains(slot)) {
+                document.setVerzija(previous.version() + 1);
+            }
+            documents.insert(c, document);
+        }
+    }
+
+    private Map<Long, Long> saveMembers(Connection c, long applicationId, List<HouseholdMember> current,
+                                       List<HouseholdMember> edited) throws SQLException {
+        var existing = current.stream().collect(Collectors.toMap(HouseholdMember::key, m -> m));
+        Map<Long, Long> ids = new HashMap<>();
+        for (HouseholdMember member : edited) {
+            HouseholdMember old = existing.remove(member.key());
+            if (old == null) {
+                if (member.key() >= 0 || member.applicant()) {
+                    throw Authorization.accessDenied();
+                }
+            } else if (old.applicant() != member.applicant() || member.applicant()
+                    && (!member.name().equals(old.name()) || member.birthYear() != old.birthYear())) {
+                throw Authorization.accessDenied();
+            }
+            long id = member.key();
+            if (id <= 0) {
+                id = households.insert(c, applicationId, member);
+            } else if (!member.equals(old)) {
+                households.update(c, applicationId, member);
+            }
+            if (old == null || member.key() <= 0 || !old.incomes().equals(member.incomes())) {
+                households.replaceIncomes(c, id, member.incomes());
+            }
+            ids.put(member.key(), id);
+        }
+        for (HouseholdMember removed : existing.values()) {
+            households.delete(c, applicationId, removed.key());
+        }
+        return ids;
+    }
+}

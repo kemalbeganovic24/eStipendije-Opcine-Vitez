@@ -1,0 +1,318 @@
+package org.example.controller;
+
+import javafx.fxml.FXML;
+import javafx.event.ActionEvent;
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import org.example.controller.KonkursForms.Choice;
+import org.example.model.CiklusStudija;
+import org.example.model.HouseholdMember;
+import org.example.model.Kategorija;
+import org.example.model.Konkurs;
+import org.example.model.Role;
+import org.example.model.SessionUser;
+import org.example.service.ApplicationDraft;
+import org.example.service.ApplicationDraft.Changes;
+import org.example.service.ApplicationDraft.Contact;
+import org.example.service.ApplicationDraft.Studies;
+import org.example.service.ApplicationService;
+import org.example.service.Authorization;
+import org.example.service.DraftRules;
+import org.example.util.DateTimes;
+import org.example.util.ThemeManager;
+
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.stream.IntStream;
+
+public class ApplicationController {
+    @FXML private VBox screen;
+    @FXML private GridPane steps;
+    @FXML private Label draftLabel;
+    @FXML private Button retry;
+    @FXML private ScrollPane scroll;
+    @FXML private VBox personal;
+    @FXML private VBox education;
+    @FXML private VBox family;
+    @FXML private VBox documents;
+    @FXML private ComboBox<Choice<Konkurs>> competition;
+    @FXML private Label deadline;
+    @FXML private VBox categoryBox;
+    @FXML private ComboBox<Choice<Kategorija>> category;
+    @FXML private VBox identity;
+    @FXML private Label fullName;
+    @FXML private Label personalInfo;
+    @FXML private TextField parent;
+    @FXML private TextField phone;
+    @FXML private TextField address;
+    @FXML private TextField town;
+    @FXML private TextField municipality;
+    @FXML private TextField university;
+    @FXML private TextField faculty;
+    @FXML private TextField program;
+    @FXML private ComboBox<CiklusStudija> cycle;
+    @FXML private ComboBox<Integer> year;
+    @FXML private TextField average;
+    @FXML private Label minimum;
+    @FXML private VBox members;
+    @FXML private VBox attachments;
+    @FXML private Label status;
+    @FXML private HBox actions;
+    @FXML private Button back;
+    @FXML private Button next;
+    @FXML private Button save;
+
+    private final ApplicationService service = new ApplicationService();
+    private SessionUser actor;
+    private ApplicationDraft draft;
+    private DraftAttachments files;
+    private List<VBox> pages;
+    private int step;
+    private long nextMemberKey;
+    private boolean restoring;
+
+    @FXML
+    private void initialize() {
+        actor = Authorization.require(Role.STUDENT);
+        pages = List.of(personal, education, family, documents);
+        files = new DraftAttachments(attachments, this::clearMessage);
+        // Bez keširanja prethodnog koraka pri promjeni sadržaja ili teme.
+        scroll.skinProperty().addListener((observable, old, skin) -> {
+            Node viewport = scroll.lookup(".viewport");
+            if (viewport != null) {
+                viewport.setCache(false);
+            }
+        });
+        scroll.addEventFilter(ActionEvent.ACTION, event -> clearSuccess());
+        scroll.addEventFilter(KeyEvent.KEY_TYPED, event -> clearSuccess());
+        cycle.getItems().setAll(CiklusStudija.values());
+        year.getItems().setAll(IntStream.rangeClosed(1, 8).boxed().toList());
+        competition.valueProperty().addListener((observable, old, selected) -> {
+            if (restoring || selected == null) {
+                return;
+            }
+            if (draft != null && !confirmSwitch()) {
+                restoring = true;
+                competition.setValue(old);
+                restoring = false;
+                return;
+            }
+            reset();
+            AccountTask.run(screen, status, () -> service.open(actor, selected.value().getId()), this::fill);
+        });
+        showStep(0);
+        onLoad();
+    }
+
+    private boolean confirmSwitch() {
+        ButtonType change = new ButtonType("Promijeni konkurs", ButtonBar.ButtonData.OK_DONE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "Nesačuvane izmjene će biti izgubljene.",
+                change, new ButtonType("Odustani", ButtonBar.ButtonData.CANCEL_CLOSE));
+        alert.initOwner(screen.getScene().getWindow());
+        alert.setHeaderText("Želite li promijeniti konkurs?");
+        alert.setTitle("Promjena konkursa");
+        ThemeManager.apply(alert.getDialogPane());
+        return alert.showAndWait().orElse(null) == change;
+    }
+
+    @FXML
+    private void onLoad() {
+        competition.setValue(null);
+        competition.getItems().clear();
+        AccountTask.run(screen, status, () -> service.available(actor), available -> {
+            for (Konkurs k : available) {
+                String title = k.getNaziv().contains(k.getAkademskaGodina()) ? k.getNaziv()
+                        : k.getNaziv() + " · " + k.getAkademskaGodina();
+                competition.getItems().add(new Choice<>(title, k));
+            }
+            if (available.isEmpty()) {
+                AccountTask.message(status, "Trenutno nema otvorenih konkursa za koje možete unijeti prijavu.", false);
+            } else if (available.size() == 1) {
+                competition.getSelectionModel().selectFirst();
+            }
+        });
+    }
+
+    private void reset() {
+        draft = null;
+        for (Node node : List.of(identity, categoryBox, actions, draftLabel, deadline)) {
+            show(node, false);
+        }
+        show(retry, true);
+    }
+
+    private void fill(ApplicationDraft loaded) {
+        draft = loaded;
+        files.reset(draft);
+        var app = draft.application();
+        var student = draft.student();
+        draftLabel.setText(app.getId() == null ? "Novi nacrt" : "Nacrt");
+        deadline.setText("Rok za prijavu  ·  " + DateTimes.formatDateTime(competition.getValue().value().getDatumDo()));
+        category.setValue(null);
+        category.getItems().clear();
+        for (Kategorija k : draft.categories()) {
+            var option = new Choice<>(k.getNaziv(), k);
+            category.getItems().add(option);
+            if (k.getId().equals(app.getKategorijaId())) {
+                category.setValue(option);
+            }
+        }
+        if (draft.categories().size() == 1) {
+            category.getSelectionModel().selectFirst();
+        }
+        fullName.setText(actor.fullName());
+        personalInfo.setText("JMBG  " + student.getJmbg() + "    ·    Rođenje  "
+                + student.getDatumRodjenja().format(DateTimeFormatter.ofPattern("dd.MM.uuuu."))
+                + (actor.email() == null ? "" : "    ·    " + actor.email()));
+        parent.setText(student.getImeRoditelja());
+        phone.setText(student.getTelefon());
+        address.setText(student.getAdresa());
+        town.setText(student.getMjesto());
+        municipality.setText(student.getOpcina());
+        university.setText(app.getUniverzitetSnapshot());
+        faculty.setText(app.getFakultetSnapshot());
+        program.setText(app.getSmjerSnapshot());
+        cycle.setValue(app.getCiklusStudijaSnapshot());
+        year.setValue(app.getGodinaStudijaSnapshot());
+        average.setText(KonkursLabels.number(app.getProsjekOcjenaSnapshot()).replace('.', ','));
+        members.getChildren().clear();
+        nextMemberKey = -1;
+        draft.members().forEach(this::addMember);
+        for (Node node : List.of(identity, categoryBox, actions, draftLabel, deadline)) {
+            show(node, true);
+        }
+        show(retry, false);
+        showStep(step);
+        if (draft.categories().isEmpty()) {
+            AccountTask.message(status, "Ovaj konkurs nema aktivnih kategorija.", true);
+        }
+    }
+
+    private void showStep(int index) {
+        step = index;
+        clearMessage();
+        for (int i = 0; i < pages.size(); i++) {
+            show(pages.get(i), i == step);
+            var styles = steps.getChildren().get(i).getStyleClass();
+            styles.remove("active");
+            if (i == step) {
+                styles.add("active");
+            }
+        }
+        boolean last = step == pages.size() - 1;
+        show(back, step > 0);
+        show(next, !last);
+        save.getStyleClass().remove("primary");
+        if (last) {
+            save.getStyleClass().add("primary");
+            files.display(categoryId(), studies(), household());
+        } else if (step == 1) {
+            var grade = category.getValue().value().getMinProsjek();
+            minimum.setText(grade == null ? "" : "Minimalni prosjek za kategoriju je " + grade.toPlainString().replace('.', ',') + ".");
+            show(minimum, grade != null);
+        }
+        scroll.setVvalue(0);
+    }
+
+    @FXML
+    private void onNext() {
+        try {
+            switch (step) {
+                case 0 -> {
+                    categoryId();
+                    contact().validated();
+                }
+                case 1 -> studies().validated(true);
+                case 2 -> DraftRules.validateHousehold(household());
+                default -> { return; }
+            }
+            showStep(step + 1);
+        } catch (IllegalArgumentException error) {
+            AccountTask.message(status, error.getMessage(), true);
+        }
+    }
+
+    @FXML
+    private void onBack() {
+        if (step > 0) {
+            showStep(step - 1);
+        }
+    }
+
+    @FXML
+    private void onAddMember() {
+        addMember(new HouseholdMember(nextMemberKey--, "", null, 0, null, false, List.of()));
+        clearMessage();
+        scroll.setVvalue(1);
+    }
+
+    private void addMember(HouseholdMember member) {
+        members.getChildren().add(new HouseholdForm(member, () -> {
+            members.getChildren().removeIf(node -> ((HouseholdForm) node).key() == member.key());
+            clearMessage();
+        }));
+    }
+
+    private long categoryId() {
+        if (category.getValue() == null) {
+            throw new IllegalArgumentException("Odaberite kategoriju stipendije.");
+        }
+        return category.getValue().value().getId();
+    }
+
+    private Contact contact() {
+        return new Contact(parent.getText(), address.getText(), town.getText(), municipality.getText(), phone.getText());
+    }
+
+    private Studies studies() {
+        return new Studies(university.getText(), faculty.getText(), program.getText(), cycle.getValue(), year.getValue(),
+                DraftRules.decimal(average.getText(), "Prosjek"));
+    }
+
+    private List<HouseholdMember> household() {
+        return members.getChildren().stream().map(node -> ((HouseholdForm) node).read()).toList();
+    }
+
+    @FXML
+    private void onSave() {
+        try {
+            var app = draft.application();
+            Changes input = new Changes(app.getKonkursId(), categoryId(), app.getId(), app.getAzuriranAt(),
+                    draft.student().getAzuriranAt(), contact().validated(), studies().validated(false),
+                    household(), files.uploads(), files.removals());
+            DraftRules.validateHousehold(input.members());
+            AccountTask.run(screen, status, () -> service.save(actor, input), saved -> {
+                fill(saved);
+                AccountTask.success(status, "Nacrt je sačuvan. Prijava još nije podnesena.");
+            });
+        } catch (IllegalArgumentException error) {
+            AccountTask.message(status, error.getMessage(), true);
+        }
+    }
+
+    private void clearMessage() {
+        AccountTask.message(status, "", false);
+    }
+
+    private void clearSuccess() {
+        if (status.getStyleClass().contains("success")) {
+            clearMessage();
+        }
+    }
+
+    private static void show(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
+    }
+}
