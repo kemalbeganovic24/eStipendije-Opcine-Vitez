@@ -24,21 +24,6 @@
     -fx-font-weight: bold;
 }
 
-.label.application-step {
-    -fx-font-size: 13px;
-    -fx-font-weight: bold;
-    -fx-alignment: center;
-    -fx-padding: 9 3;
-    -fx-background-color: -c-surface;
-    -fx-background-radius: 8;
-    -fx-text-fill: -c-muted;
-}
-
-.label.application-step.active {
-    -fx-background-color: -c-primary;
-    -fx-text-fill: -c-on-primary;
-}
-
 .label.title {
     -fx-font-size: 20px;
     -fx-font-weight: bold;
@@ -393,3 +378,39 @@
     -fx-text-fill: -c-sidebar-on-active;
     -fx-font-size: 13px;
 }
+/* ---- Login: podijeljeni ekran ---- */
+.login-brand {
+    -fx-background-color: -c-sidebar;
+    -fx-padding: 40;
+}
+
+.login-logo-tile {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 28;
+    -fx-padding: 14;
+}
+
+.label.login-brand-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 34px;
+    -fx-font-weight: bold;
+}
+
+.login-brand-rule {
+    -fx-background-color: #f2c400;
+}
+
+.label.login-brand-subtitle {
+    -fx-text-fill: -c-sidebar-text;
+    -fx-font-size: 15px;
+}
+
+.login-form-side {
+    -fx-background-color: -c-bg;
+}
+
+.login-card {
+    -fx-padding: 34;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.10), 18, 0, 0, 4);
+}
+

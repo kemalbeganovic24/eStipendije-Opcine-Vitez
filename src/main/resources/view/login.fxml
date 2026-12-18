@@ -2,39 +2,44 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
+<?import javafx.scene.image.*?>
 <?import javafx.scene.layout.*?>
 
-<BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
-            fx:controller="org.example.controller.LoginController">
-    <top>
-        <HBox styleClass="app-header" alignment="CENTER_LEFT" spacing="10">
-            <Label text="eStipendija Vitez" styleClass="brand"/>
-            <Region HBox.hgrow="ALWAYS"/>
-            <Button fx:id="themeButton" styleClass="quiet"/>
-        </HBox>
-    </top>
-    <center>
-        <StackPane>
-            <padding><Insets top="20" right="24" bottom="24" left="24"/></padding>
-            <VBox styleClass="card" maxWidth="410" maxHeight="-Infinity" spacing="14">
-                <VBox spacing="4">
-                    <Label text="Prijava" styleClass="page-title"/>
-                    <Label text="Unesite podatke svog korisničkog računa." styleClass="secondary"/>
-                </VBox>
-                <VBox spacing="4">
-                    <Label text="Korisničko ime" labelFor="${usernameField}" styleClass="field-label"/>
-                    <TextField fx:id="usernameField" promptText="ime.prezime"/>
-                </VBox>
-                <VBox spacing="4">
-                    <Label text="Lozinka" labelFor="${passwordField}" styleClass="field-label"/>
-                    <PasswordField fx:id="passwordField" promptText="Unesite lozinku"/>
-                </VBox>
-                <Label fx:id="errorLabel" styleClass="status-message" wrapText="true" maxWidth="Infinity" visible="false" managed="false"/>
-                <Button fx:id="loginButton" text="Prijava" styleClass="primary"
-                        maxWidth="Infinity" defaultButton="true" onAction="#onLogin"/>
-                <Button fx:id="registerButton" text="Registracija studenta"
-                        maxWidth="Infinity" onAction="#onRegister"/>
-            </VBox>
+<HBox xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="org.example.controller.LoginController">
+    <VBox styleClass="login-brand" alignment="CENTER" spacing="18" prefWidth="460" minWidth="300">
+        <StackPane styleClass="login-logo-tile" maxWidth="-Infinity" maxHeight="-Infinity">
+            <ImageView fitWidth="190" fitHeight="190" preserveRatio="true" smooth="true">
+                <Image url="@../img/logoestipendija.jpeg"/>
+            </ImageView>
         </StackPane>
-    </center>
-</BorderPane>
+        <Label text="eStipendija Vitez" styleClass="login-brand-title"/>
+        <Region styleClass="login-brand-rule" minWidth="60" prefWidth="60" maxWidth="60"
+                minHeight="3" prefHeight="3" maxHeight="3"/>
+        <Label text="Upravljanje stipendijama Općine Vitez" styleClass="login-brand-subtitle"
+               wrapText="true" textAlignment="CENTER"/>
+    </VBox>
+    <StackPane HBox.hgrow="ALWAYS" styleClass="login-form-side">
+        <padding><Insets top="20" right="24" bottom="24" left="24"/></padding>
+        <Button fx:id="themeButton" styleClass="quiet" StackPane.alignment="TOP_RIGHT"/>
+        <VBox styleClass="card, login-card" maxWidth="450" maxHeight="-Infinity" spacing="14">
+            <VBox spacing="4">
+                <Label text="Prijava" styleClass="page-title"/>
+                <Label text="Unesite podatke za pristup aplikaciji" styleClass="secondary"/>
+            </VBox>
+            <VBox spacing="4">
+                <Label text="Korisničko ime" labelFor="${usernameField}" styleClass="field-label"/>
+                <TextField fx:id="usernameField"/>
+            </VBox>
+            <VBox spacing="4">
+                <Label text="Lozinka" labelFor="${passwordField}" styleClass="field-label"/>
+                <PasswordField fx:id="passwordField"/>
+            </VBox>
+            <Label fx:id="errorLabel" styleClass="status-message" wrapText="true" maxWidth="Infinity" visible="false" managed="false"/>
+            <Button fx:id="loginButton" text="Prijava" styleClass="primary"
+                    maxWidth="Infinity" defaultButton="true" onAction="#onLogin"/>
+            <Button fx:id="registerButton" text="Registracija studenta" styleClass="quiet"
+                    maxWidth="Infinity" onAction="#onRegister"/>
+        </VBox>
+    </StackPane>
+</HBox>
