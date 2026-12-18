@@ -40,6 +40,11 @@ public final class CompetitionDao {
                 CompetitionDao::map, id);
     }
 
+    /** Više studenata može uređivati svoje nacrte dok je status konkursa stabilan. */
+    public Optional<Konkurs> findForApplication(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM konkursi WHERE id = ? FOR SHARE", CompetitionDao::map, id);
+    }
+
     public boolean update(Connection connection, Konkurs competition, StatusKonkursa expectedStatus) throws SQLException {
         return JdbcQueries.modify(connection, """
                 UPDATE konkursi SET naziv = ?, akademska_godina = ?, opis = ?, ukupan_budzet = ?, broj_stipendija = ?,

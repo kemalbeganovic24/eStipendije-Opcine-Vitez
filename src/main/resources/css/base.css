@@ -24,6 +24,21 @@
     -fx-font-weight: bold;
 }
 
+.label.application-step {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+    -fx-padding: 9 3;
+    -fx-background-color: -c-surface;
+    -fx-background-radius: 8;
+    -fx-text-fill: -c-muted;
+}
+
+.label.application-step.active {
+    -fx-background-color: -c-primary;
+    -fx-text-fill: -c-on-primary;
+}
+
 .label.title {
     -fx-font-size: 20px;
     -fx-font-weight: bold;

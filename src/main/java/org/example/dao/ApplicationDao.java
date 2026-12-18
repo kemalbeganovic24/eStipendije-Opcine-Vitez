@@ -40,6 +40,13 @@ public final class ApplicationDao {
                 ApplicationDao::map, studentId);
     }
 
+    public Optional<Application> lockForStudent(Connection connection, long studentId, long competitionId)
+            throws SQLException {
+        return JdbcQueries.findOne(connection, """
+                SELECT * FROM prijave WHERE student_id = ? AND konkurs_id = ? FOR UPDATE
+                """, ApplicationDao::map, studentId, competitionId);
+    }
+
     public List<Application> findByCompetitionId(Connection connection, long competitionId) throws SQLException {
         return JdbcQueries.findAll(connection, "SELECT * FROM prijave WHERE konkurs_id = ? ORDER BY id",
                 ApplicationDao::map, competitionId);
@@ -49,7 +56,7 @@ public final class ApplicationDao {
         return JdbcQueries.modify(connection, """
                 UPDATE prijave SET kategorija_id = ?, fakultet_snapshot = ?, univerzitet_snapshot = ?, smjer_snapshot = ?,
                                    ciklus_studija_snapshot = ?, godina_studija_snapshot = ?, prosjek_ocjena_snapshot = ?,
-                                   napomena = ?
+                                   napomena = ?, azuriran_at = UTC_TIMESTAMP(6)
                 WHERE id = ? AND status = ? AND status IN ('DRAFT', 'DOPUNA_TRAZENA')
                 """, application.getKategorijaId(), application.getFakultetSnapshot(),
                 application.getUniverzitetSnapshot(), application.getSmjerSnapshot(), application.getCiklusStudijaSnapshot(),

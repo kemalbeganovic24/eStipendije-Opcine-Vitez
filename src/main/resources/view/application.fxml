@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="org.example.controller.ApplicationController" fx:id="screen" spacing="12">
+    <HBox spacing="12" alignment="CENTER_LEFT">
+        <Label text="Prijava na konkurs" styleClass="page-title"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Label fx:id="draftLabel" styleClass="badge" visible="false" managed="false"/>
+        <Button fx:id="retry" text="Učitaj ponovo" styleClass="quiet" onAction="#onLoad"/>
+    </HBox>
+    <GridPane fx:id="steps" hgap="6">
+        <columnConstraints>
+            <ColumnConstraints percentWidth="25"/>
+            <ColumnConstraints percentWidth="25"/>
+            <ColumnConstraints percentWidth="25"/>
+            <ColumnConstraints percentWidth="25"/>
+        </columnConstraints>
+        <Label text="1. Lični podaci" styleClass="application-step" maxWidth="Infinity"/>
+        <Label text="2. Školovanje" styleClass="application-step" maxWidth="Infinity" GridPane.columnIndex="1"/>
+        <Label text="3. Porodica" styleClass="application-step" maxWidth="Infinity" GridPane.columnIndex="2"/>
+        <Label text="4. Dokumenti" styleClass="application-step" maxWidth="Infinity" GridPane.columnIndex="3"/>
+    </GridPane>
+    <ScrollPane fx:id="scroll" fitToWidth="true" hbarPolicy="NEVER" minHeight="0" VBox.vgrow="ALWAYS">
+        <VBox spacing="12">
+            <padding><Insets right="6" bottom="4"/></padding>
+            <VBox fx:id="personal" spacing="12">
+                <VBox styleClass="card" spacing="9">
+                    <GridPane hgap="12">
+                        <columnConstraints>
+                            <ColumnConstraints percentWidth="57"/>
+                            <ColumnConstraints percentWidth="43"/>
+                        </columnConstraints>
+                        <VBox spacing="4">
+                            <Label text="Otvoreni konkurs *" styleClass="field-label" labelFor="${competition}"/>
+                            <ComboBox fx:id="competition" promptText="Odaberite konkurs" minWidth="0" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox fx:id="categoryBox" spacing="4" GridPane.columnIndex="1" visible="false" managed="false">
+                            <Label text="Kategorija stipendije *" styleClass="field-label" labelFor="${category}"/>
+                            <ComboBox fx:id="category" promptText="Odaberite kategoriju" minWidth="0" maxWidth="Infinity"/>
+                        </VBox>
+                    </GridPane>
+                    <Label fx:id="deadline" styleClass="secondary" wrapText="true" visible="false" managed="false"/>
+                </VBox>
+                <VBox fx:id="identity" styleClass="card" spacing="10" visible="false" managed="false">
+                    <Label fx:id="fullName" styleClass="title" wrapText="true"/>
+                    <Label fx:id="personalInfo" styleClass="secondary" wrapText="true"/>
+                    <Label text="Čuvanjem nacrta ažurirate podatke u poljima ispod i na svom profilu." wrapText="true" styleClass="secondary"/>
+                    <GridPane hgap="12" vgap="10">
+                        <columnConstraints>
+                            <ColumnConstraints percentWidth="50"/>
+                            <ColumnConstraints percentWidth="50"/>
+                        </columnConstraints>
+                        <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                            <Label text="Ime roditelja" styleClass="field-label" labelFor="${parent}"/>
+                            <TextField fx:id="parent" promptText="Ime roditelja" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                            <Label text="Telefon" styleClass="field-label" labelFor="${phone}"/>
+                            <TextField fx:id="phone" promptText="Npr. 061 123 456" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0" GridPane.columnSpan="2">
+                            <Label text="Adresa *" styleClass="field-label" labelFor="${address}"/>
+                            <TextField fx:id="address" promptText="Ulica i kućni broj" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="0">
+                            <Label text="Mjesto *" styleClass="field-label" labelFor="${town}"/>
+                            <TextField fx:id="town" promptText="Mjesto" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="1">
+                            <Label text="Općina *" styleClass="field-label" labelFor="${municipality}"/>
+                            <TextField fx:id="municipality" promptText="Općina" maxWidth="Infinity"/>
+                        </VBox>
+                    </GridPane>
+                </VBox>
+            </VBox>
+            <VBox fx:id="education" styleClass="card" spacing="12" visible="false" managed="false">
+                <Label text="Podaci o studiju" styleClass="title"/>
+                <Label text="Izmjene školovanja važe samo za ovu prijavu." styleClass="secondary" wrapText="true"/>
+                <GridPane hgap="12" vgap="10">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="50"/>
+                        <ColumnConstraints percentWidth="50"/>
+                    </columnConstraints>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
+                        <Label text="Univerzitet" styleClass="field-label" labelFor="${university}"/>
+                        <TextField fx:id="university" promptText="Naziv univerziteta" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
+                        <Label text="Fakultet *" styleClass="field-label" labelFor="${faculty}"/>
+                        <TextField fx:id="faculty" promptText="Naziv fakulteta" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0" GridPane.columnSpan="2">
+                        <Label text="Smjer" styleClass="field-label" labelFor="${program}"/>
+                        <TextField fx:id="program" promptText="Naziv smjera" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="0">
+                        <Label text="Ciklus studija *" styleClass="field-label" labelFor="${cycle}"/>
+                        <ComboBox fx:id="cycle" promptText="Odaberite ciklus" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="1">
+                        <Label text="Godina studija *" styleClass="field-label" labelFor="${year}"/>
+                        <ComboBox fx:id="year" promptText="Odaberite godinu" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="4" GridPane.rowIndex="3" GridPane.columnIndex="0">
+                        <Label text="Prosjek ocjena *" styleClass="field-label" labelFor="${average}"/>
+                        <TextField fx:id="average" promptText="Npr. 8,50" maxWidth="Infinity"/>
+                    </VBox>
+                </GridPane>
+                <Label fx:id="minimum" styleClass="secondary" wrapText="true"/>
+            </VBox>
+            <VBox fx:id="family" spacing="12" visible="false" managed="false">
+                <HBox alignment="CENTER_LEFT" spacing="8">
+                    <Label text="Članovi domaćinstva" styleClass="title"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="addMember" text="Dodaj člana" onAction="#onAddMember"/>
+                </HBox>
+                <Label text="Unesite sve članove kućne liste. Za člana bez primanja ostavite listu primanja praznu."
+                       styleClass="secondary" wrapText="true"/>
+                <VBox fx:id="members" spacing="12"/>
+            </VBox>
+            <VBox fx:id="documents" spacing="12" visible="false" managed="false">
+                <Label text="Prilozi uz prijavu" styleClass="title"/>
+                <Label text="Priložite PDF dokumente. Nacrt možete sačuvati i prije nego što prikupite sve obavezne priloge."
+                       styleClass="secondary" wrapText="true"/>
+                <VBox fx:id="attachments" spacing="10"/>
+            </VBox>
+        </VBox>
+    </ScrollPane>
+    <Label fx:id="status" styleClass="status-message" wrapText="true" maxWidth="Infinity" visible="false" managed="false"/>
+    <HBox fx:id="actions" alignment="CENTER_LEFT" spacing="10" visible="false" managed="false">
+        <Button fx:id="back" text="Nazad" onAction="#onBack"/>
+        <Label text="* Obavezna polja" styleClass="secondary" visible="${next.visible}" managed="${next.visible}"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button fx:id="save" text="Sačuvaj nacrt" onAction="#onSave"/>
+        <Button fx:id="next" text="Dalje" styleClass="primary" onAction="#onNext"/>
+    </HBox>
+</VBox>
