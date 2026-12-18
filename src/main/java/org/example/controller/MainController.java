@@ -23,6 +23,7 @@ public class MainController {
     @FXML private Label navigationStatus;
     @FXML private Button homeItem;
     @FXML private Button usersItem;
+    @FXML private Button candidateItem;
     @FXML private Button profileItem;
     @FXML private Button themeButton;
     @FXML private StackPane content;
@@ -54,6 +55,10 @@ public class MainController {
         competitionsItem.setVisible(isAdmin);
         competitionsItem.setManaged(isAdmin);
 
+        boolean isStudent = user.role() == Role.STUDENT;
+        candidateItem.setVisible(isStudent);
+        candidateItem.setManaged(isStudent);
+
         activeItem = homeItem;
     }
 
@@ -77,6 +82,14 @@ public class MainController {
     }
 
     @FXML
+    private void onCandidate() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.STUDENT) {
+            loadPage(candidateItem, "candidate.fxml");
+        }
+    }
+
+    @FXML
     private void onProfile() {
         loadPage(profileItem, "profile.fxml");
     }
@@ -86,7 +99,11 @@ public class MainController {
             return;
         }
         try {
-            Node page = FXMLLoader.load(getClass().getResource("/view/" + view));
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/view/" + view));
+            Node page = loader.load();
+            if (loader.getController() instanceof ProfileController profile) {
+                profile.setOnOpenCandidate(this::onCandidate);
+            }
             setPage(item, page);
         } catch (IOException exception) {
             AccountTask.message(navigationStatus, "Ekran nije dostupan.", true);
