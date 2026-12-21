@@ -6,3 +6,7 @@ db.username=OVDJE_KORISNIK
 db.password=OVDJE_LOZINKA
 db.truststorePassword=OVDJE_LOZINKA_TRUSTSTOREA
 app.initial-admin-password=OVDJE_ADMIN_LOZINKA
+
+# Opcioni direktorij za lokalne PDF kopije. Zadano: ~/.estipendija/documents
+# Na Windowsu koristi / u putanji. Ne spremati dokumente u repozitorij.
+# app.documents.dir=D:/eStipendija/dokumenti

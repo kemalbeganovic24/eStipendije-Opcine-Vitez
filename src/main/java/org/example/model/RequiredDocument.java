@@ -2,6 +2,7 @@
 package org.example.model;
 
 public class RequiredDocument {
+    public static final int MAX_PDF_MB = 100;
 
     private Long id;
     private Long konkursId;
@@ -97,6 +98,10 @@ public class RequiredDocument {
 
     public Long getMaksimalnoBajta() {
         return maksimalnoBajta;
+    }
+
+    public long pdfLimitBytes() {
+        return maksimalnoBajta == null ? MAX_PDF_MB * 1024L * 1024L : maksimalnoBajta;
     }
 
     public void setMaksimalnoBajta(Long maksimalnoBajta) {

@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,24 +77,33 @@ public class ApplicationService {
 
     public ApplicationDraft open(SessionUser actor, long competitionId) throws SQLException {
         requireStudent(actor);
-        return AccountTransaction.runAuthorized(actor, c -> load(c, actor, competitionId), connections);
+        var draft = AccountTransaction.runAuthorized(actor, c -> load(c, actor, competitionId), connections);
+        return verifyDocuments(actor, draft);
     }
 
     public ApplicationDraft save(SessionUser actor, Changes changes) throws SQLException {
         requireStudent(actor);
         DraftFiles files = new DraftFiles(folder);
-        boolean committed = false;
-        try {
-            ApplicationDraft saved = AccountTransaction.runAuthorized(actor, c -> {
-                ApplicationDraft current = load(c, actor, changes.competitionId());
-                saveDraft(c, actor, current, changes, files);
-                return load(c, actor, changes.competitionId());
-            }, connections);
-            committed = true;
-            return saved;
-        } finally {
-            files.finish(committed);
+        ApplicationDraft saved = AccountTransaction.execute(c -> {
+            ApplicationDraft current = load(c, actor, changes.competitionId());
+            saveDraft(c, actor, current, changes, files);
+            return load(c, actor, changes.competitionId());
+        }, actor, connections, files::finish);
+        return verifyDocuments(actor, saved);
+    }
+
+    // Čitanje svih lokalnih kopija može potrajati. Ne držimo zaključane redove u bazi.
+    private ApplicationDraft verifyDocuments(SessionUser actor, ApplicationDraft draft) {
+        if (draft.documents().isEmpty()) {
+            return draft;
         }
+        DraftFiles files = new DraftFiles(folder);
+        Map<Slot, DraftDocument> checked = new HashMap<>();
+        draft.documents().forEach((slot, file) ->
+                checked.put(slot, file.checked(files.verify(draft.application().getId(), file))));
+        Authorization.requireCurrentSession(actor);
+        return new ApplicationDraft(draft.student(), draft.application(), draft.categories(), draft.members(),
+                draft.requirements(), draft.documentTypes(), Map.copyOf(checked));
     }
 
     private void requireStudent(SessionUser actor) {
@@ -160,9 +170,10 @@ public class ApplicationService {
         Studies studies = input.studies().validated(false);
         DraftRules.validateHousehold(input.members());
         var slots = DraftRules.applicable(current.requirements(), input.categoryId(), studies, input.members());
-        if (!slots.keySet().containsAll(input.uploads().keySet())
+        if (!Collections.disjoint(input.uploads().keySet(), input.removals())
+                || input.uploads().keySet().stream().anyMatch(s -> !slots.containsKey(s.first()))
                 || !current.documents().keySet().containsAll(input.removals())
-                || current.documents().keySet().stream().anyMatch(s -> !slots.containsKey(s) && !input.removals().contains(s))) {
+                || current.documents().keySet().stream().anyMatch(s -> !slots.containsKey(s.first()) && !input.removals().contains(s))) {
             throw new IllegalArgumentException("Provjerite priloge koji više ne odgovaraju podacima prijave.");
         }
         if (!contact.equals(Contact.from(student))) {
@@ -189,7 +200,9 @@ public class ApplicationService {
             if (removed.isEmpty()) {
                 throw new IllegalArgumentException("Dokument se ne može ukloniti iz nacrta.");
             }
-            removed.forEach(files::removeAfterCommit);
+            removed.forEach(key -> files.removeAfterCommit(app.getId(), key));
+            audit.log(c, actor.id(), "UPDATE", "prijave", app.getId(),
+                    "Uklonjen prilog " + slot.number() + " za zahtjev " + slot.requirementId());
         }
         var ids = saveMembers(c, app.getId(), current.members(), input.members());
         saveUploads(c, actor, current, input, files, slots, ids);
@@ -200,17 +213,20 @@ public class ApplicationService {
                              Map<Slot, RequiredDocument> slots, Map<Long, Long> ids) throws SQLException {
         for (var upload : input.uploads().entrySet()) {
             Slot slot = upload.getKey();
-            RequiredDocument requirement = slots.get(slot);
-            var stored = files.store(upload.getValue(), requirement.getMaksimalnoBajta());
-            long pdf = documents.insertPdf(c, stored.original(), stored.key(), stored.key(), stored.size(),
+            RequiredDocument requirement = slots.get(slot.first());
+            var stored = files.store(current.application().getId(), upload.getValue(), requirement.pdfLimitBytes());
+            long pdf = documents.insertPdf(c, stored.original(), stored.safeName(), stored.key(), stored.size(),
                     stored.hash(), actor.id());
             Long member = slot.memberKey() == null ? null : ids.get(slot.memberKey());
             var document = new ApplicationDocument(current.application().getId(), slot.requirementId(), member, pdf);
+            document.setRedniBroj(slot.number());
             DraftDocument previous = current.documents().get(slot);
-            if (previous != null && !input.removals().contains(slot)) {
+            if (previous != null) {
                 document.setVerzija(previous.version() + 1);
             }
-            documents.insert(c, document);
+            long documentId = documents.insert(c, document);
+            audit.log(c, actor.id(), "INSERT", "dokumenti_prijave", documentId,
+                    "Priložen PDF uz prijavu " + document.getPrijavaId() + ", verzija " + document.getVerzija());
         }
     }
 

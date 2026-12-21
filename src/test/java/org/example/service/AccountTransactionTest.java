@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -122,6 +124,24 @@ class AccountTransactionTest {
         verify(connection, never()).commit();
         verify(connection).rollback();
         verify(connection).close();
+    }
+
+    @Test
+    void closeFailureAfterCommitMustNotDiscardStoredFiles() throws Exception {
+        doThrow(new SQLException("close")).when(connection).close();
+        var results = new ArrayList<AccountTransaction.Outcome>();
+        assertThrows(SQLException.class, () -> AccountTransaction.execute(
+                c -> "ok", login(), () -> connection, results::add));
+        assertEquals(List.of(AccountTransaction.Outcome.COMMITTED), results);
+    }
+
+    @Test
+    void lostCommitResponseHasUnknownOutcome() throws Exception {
+        doThrow(new SQLException("commit")).when(connection).commit();
+        var results = new ArrayList<AccountTransaction.Outcome>();
+        assertThrows(SQLException.class, () -> AccountTransaction.execute(
+                c -> "ok", login(), () -> connection, results::add));
+        assertEquals(List.of(AccountTransaction.Outcome.UNKNOWN), results);
     }
 
     @Test

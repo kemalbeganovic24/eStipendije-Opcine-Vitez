@@ -194,7 +194,7 @@ final class KonkursValidation {
         Long maxBytes = null;
         if (in.maxMb() != null && !in.maxMb().isBlank()) {
             BigDecimal mb = decimal(in.maxMb(), "Najveća veličina (MB)", new BigDecimal("0.1"),
-                    new BigDecimal("100"), 1);
+                    BigDecimal.valueOf(RequiredDocument.MAX_PDF_MB), 1);
             maxBytes = mb.multiply(BigDecimal.valueOf(1024L * 1024L)).longValue();
         }
         OdnosiSeNa target = in.odnosiSeNa() == null ? OdnosiSeNa.STUDENT : in.odnosiSeNa();
