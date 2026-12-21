@@ -37,8 +37,10 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.time.LocalDate;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -95,6 +97,20 @@ class Ves44DatabaseIntegrationTest {
                 Path copy = storage.resolve(metadata.storageKey());
                 assertEquals(-1, Files.mismatch(source, copy));
 
+                // Zahtjev iz baze ima limit od 1 MB. Neuspjela zamjena ne smije promijeniti verziju.
+                Path oversized = Files.write(directory.resolve("veliki.pdf"), new byte[1048577]);
+                Path fake = Files.writeString(directory.resolve("slika.pdf"), "PNG slika");
+                for (Path invalid : List.of(oversized, fake)) {
+                    var input = changes(saved, Map.of(first, invalid), Set.of());
+                    var error = assertThrows(IllegalArgumentException.class, () -> service.save(actor, input));
+                    assertTrue(error.getMessage().contains(invalid == oversized ? "1 MB" : "PDF"));
+                }
+                assertEquals(saved.documents(), service.open(actor, competition).documents());
+                assertEquals(3, documents.findByApplicationId(c, applicationId).size());
+                try (var copies = Files.walk(storage)) {
+                    assertEquals(3, copies.filter(Files::isRegularFile).count());
+                }
+
                 byte[] changed = Files.readAllBytes(copy);
                 changed[0] ^= 1;
                 Files.write(copy, changed);
@@ -141,6 +157,11 @@ class Ves44DatabaseIntegrationTest {
     // Servis izvršava stvarni SQL. Samo test upravlja transakcijom i zatvara konekciju.
     private Connection statementsOnly(Connection transaction) throws SQLException {
         Connection handle = mock(Connection.class);
+        Savepoint start = transaction.setSavepoint();
+        doAnswer(call -> {
+            transaction.rollback(start);
+            return null;
+        }).when(handle).rollback();
         when(handle.prepareStatement(anyString())).thenAnswer(call ->
                 transaction.prepareStatement(call.getArgument(0)));
         when(handle.prepareStatement(anyString(), anyInt())).thenAnswer(call ->

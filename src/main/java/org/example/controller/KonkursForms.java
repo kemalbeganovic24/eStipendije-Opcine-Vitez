@@ -243,11 +243,11 @@ final class KonkursForms {
                 : String.valueOf(existing.getGodinaDo()), "do (1–8)");
         String sizeText = "";
         if (existing != null && existing.getMaksimalnoBajta() != null) {
-            sizeText = java.math.BigDecimal.valueOf(existing.getMaksimalnoBajta())
+            sizeText = java.math.BigDecimal.valueOf(existing.pdfLimitBytes())
                     .divide(java.math.BigDecimal.valueOf(1024L * 1024L), 1, java.math.RoundingMode.HALF_UP)
                     .stripTrailingZeros().toPlainString();
         }
-        TextField maxMb = text(sizeText, "Podrazumijevano " + RequiredDocument.MAX_PDF_MB);
+        TextField maxMb = text(sizeText, "Do " + RequiredDocument.MAX_PDF_MB + " MB");
         TextField note = text(existing == null ? "" : existing.getNapomena(), "nije obavezno");
         CheckBox active = new CheckBox("Aktivan");
         active.setSelected(existing == null || existing.isAktivan());

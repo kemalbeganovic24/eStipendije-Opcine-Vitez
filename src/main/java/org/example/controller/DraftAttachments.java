@@ -1,6 +1,8 @@
 package org.example.controller;
 
+import javafx.concurrent.Task;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
@@ -13,10 +15,9 @@ import org.example.model.HouseholdMember;
 import org.example.model.RequiredDocument;
 import org.example.service.ApplicationDraft;
 import org.example.service.DraftRules;
+import org.example.service.PdfValidation;
 
 import java.io.File;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -27,16 +28,22 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import static org.example.service.PdfValidation.sizeLabel;
+
 final class DraftAttachments {
+    private record Selection(Path path, long size) {}
+
     private final VBox pane;
-    private final Map<Slot, Path> uploads = new HashMap<>();
+    private final Node screen;
+    private final Label status;
+    private final Map<Slot, Selection> uploads = new HashMap<>();
     private final Set<Slot> removals = new HashSet<>();
-    private final Runnable changed;
     private ApplicationDraft draft;
 
-    DraftAttachments(VBox pane, Runnable changed) {
+    DraftAttachments(VBox pane, Node screen, Label status) {
         this.pane = pane;
-        this.changed = changed;
+        this.screen = screen;
+        this.status = status;
     }
 
     void reset(ApplicationDraft draft) {
@@ -46,7 +53,9 @@ final class DraftAttachments {
     }
 
     Map<Slot, Path> uploads() {
-        return Map.copyOf(uploads);
+        Map<Slot, Path> paths = new HashMap<>();
+        uploads.forEach((slot, selection) -> paths.put(slot, selection.path()));
+        return Map.copyOf(paths);
     }
 
     Set<Slot> removals() {
@@ -83,53 +92,84 @@ final class DraftAttachments {
             VBox files = new VBox(8);
             card.getChildren().add(files);
             pane.getChildren().add(card);
-            showFiles(files, slot, requirement != null);
+            showFiles(files, slot, requirement);
         });
     }
 
-    private void showFiles(VBox files, Slot first, boolean applicable) {
+    private void showFiles(VBox files, Slot first, RequiredDocument requirement) {
         var slots = new TreeSet<Slot>(Comparator.comparingInt(Slot::number));
         draft.documents().keySet().stream().filter(s -> s.first().equals(first)).forEach(slots::add);
         uploads.keySet().stream().filter(s -> s.first().equals(first)).forEach(slots::add);
         files.getChildren().clear();
-        if (slots.isEmpty() && !applicable) {
+        if (slots.isEmpty() && requirement == null) {
             pane.getChildren().remove(files.getParent());
             return;
         }
         for (Slot slot : slots) {
-            files.getChildren().add(fileRow(files, slot, applicable));
+            files.getChildren().add(fileRow(files, slot, requirement));
         }
-        if (applicable) {
+        if (requirement != null) {
             Button add = new Button(slots.isEmpty() ? "Dodaj PDF" : "Dodaj još PDF-ova");
             add.setOnAction(event -> {
                 var selected = chooser().showOpenMultipleDialog(pane.getScene().getWindow());
                 if (selected != null && !selected.isEmpty()) {
+                    Map<Slot, Path> candidates = new LinkedHashMap<>();
                     int number = 1;
                     for (File file : selected) {
                         Slot slot;
                         do {
                             slot = new Slot(first.requirementId(), first.memberKey(), number++);
                         } while (slots.contains(slot));
-                        uploads.put(slot, file.toPath());
+                        candidates.put(slot, file.toPath());
                     }
-                    changed.run();
-                    showFiles(files, first, true);
+                    validateSelection(files, first, requirement, candidates);
                 }
             });
             files.getChildren().add(add);
         }
     }
 
-    private HBox fileRow(VBox files, Slot slot, boolean applicable) {
+    private void validateSelection(VBox files, Slot first, RequiredDocument requirement, Map<Slot, Path> candidates) {
+        long limit = requirement.pdfLimitBytes();
+        Task<Map<Slot, Selection>> task = new Task<>() {
+            @Override
+            protected Map<Slot, Selection> call() {
+                Map<Slot, Selection> checked = new HashMap<>();
+                candidates.forEach((slot, path) ->
+                        checked.put(slot, new Selection(path, PdfValidation.validate(path, limit))));
+                return checked;
+            }
+        };
+        // Odabir mijenja nacrt tek kada sve datoteke prođu provjeru.
+        task.setOnSucceeded(event -> {
+            uploads.putAll(task.getValue());
+            showFiles(files, first, requirement);
+            AccountTask.message(status, "", false);
+            screen.setDisable(false);
+        });
+        task.setOnFailed(event -> {
+            Throwable error = task.getException();
+            String reason = error instanceof IllegalArgumentException ? error.getMessage()
+                    : "Provjerite možete li otvoriti odabrani PDF.";
+            AccountTask.message(status, "Odabir nije prihvaćen. " + reason, true);
+            screen.setDisable(false);
+        });
+        screen.setDisable(true);
+        AccountTask.message(status, "Provjeravam PDF dokumente…", false);
+        Thread.ofPlatform().daemon().name("pdf-validation").start(task);
+    }
+
+    private HBox fileRow(VBox files, Slot slot, RequiredDocument requirement) {
         DraftDocument saved = draft.documents().get(slot);
-        Path selected = uploads.get(slot);
+        Selection selected = uploads.get(slot);
         boolean removing = removals.contains(slot);
-        String name = selected != null ? selected.getFileName().toString() : saved.name();
+        String name = selected != null ? selected.path().getFileName().toString() : saved.name();
         VBox details = new VBox(3, label(name, "field-label"));
         details.setMinWidth(0);
         HBox.setHgrow(details, Priority.ALWAYS);
         if (selected != null || removing) {
-            details.getChildren().add(label(removing ? "Za uklanjanje" : "Odabrano · još nije sačuvano", "secondary"));
+            details.getChildren().add(label(removing ? "Za uklanjanje"
+                    : sizeLabel(selected.size()) + "  ·  Odabrano, još nije sačuvano", "secondary"));
         } else {
             String metadata = sizeLabel(saved.sizeBytes()) + "  ·  Verzija " + saved.version();
             details.getChildren().add(label(metadata, "secondary"));
@@ -142,14 +182,12 @@ final class DraftAttachments {
         }
         HBox actions = new HBox(8, details);
         actions.setAlignment(Pos.CENTER_LEFT);
-        if (applicable && !removing) {
+        if (requirement != null && !removing) {
             Button choose = new Button("Zamijeni PDF");
             choose.setOnAction(event -> {
                 File file = chooser().showOpenDialog(pane.getScene().getWindow());
                 if (file != null) {
-                    uploads.put(slot, file.toPath());
-                    changed.run();
-                    showFiles(files, slot.first(), true);
+                    validateSelection(files, slot.first(), requirement, Map.of(slot, file.toPath()));
                 }
             });
             actions.getChildren().add(choose);
@@ -163,8 +201,8 @@ final class DraftAttachments {
             } else {
                 removals.add(slot);
             }
-            changed.run();
-            showFiles(files, slot.first(), applicable);
+            AccountTask.message(status, "", false);
+            showFiles(files, slot.first(), requirement);
         });
         actions.getChildren().add(remove);
         return actions;
@@ -175,16 +213,6 @@ final class DraftAttachments {
         chooser.setTitle("Odaberite PDF");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF dokumenti", "*.pdf", "*.PDF"));
         return chooser;
-    }
-
-    private static String sizeLabel(long bytes) {
-        if (bytes < 1024) {
-            return bytes + " B";
-        }
-        boolean mb = bytes >= 1024 * 1024;
-        BigDecimal value = BigDecimal.valueOf(bytes).divide(BigDecimal.valueOf(mb ? 1024 * 1024 : 1024),
-                2, RoundingMode.HALF_UP);
-        return KonkursLabels.number(value).replace('.', ',') + (mb ? " MB" : " KB");
     }
 
     private static Label label(String text, String style) {

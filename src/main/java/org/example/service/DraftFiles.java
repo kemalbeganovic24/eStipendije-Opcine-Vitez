@@ -1,6 +1,5 @@
 package org.example.service;
 
-import org.apache.pdfbox.Loader;
 import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Integrity;
 import org.example.util.AppConfig;
@@ -17,7 +16,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -48,13 +46,8 @@ final class DraftFiles {
     }
 
     Stored store(long applicationId, Path source, long maximum) {
-        if (!Files.isRegularFile(source, NOFOLLOW_LINKS)) {
-            throw new IllegalArgumentException("Odabrana datoteka nije dostupna. Odaberite je ponovo.");
-        }
+        long expectedSize = PdfValidation.checkSource(source, maximum);
         String name = source.getFileName().toString();
-        if (name.length() > 255 || !name.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-            throw new IllegalArgumentException("Odaberite PDF s nazivom do 255 znakova.");
-        }
         String safeName = UUID.randomUUID() + ".pdf";
         String key = prefix(applicationId) + safeName;
         Path copy = folder.resolve(key);
@@ -72,19 +65,14 @@ final class DraftFiles {
                 int n;
                 while ((n = input.read(buffer)) != -1) {
                     size += n;
-                    if (size > maximum) {
-                        throw new IllegalArgumentException("Dokument „" + name + "” je veći od dozvoljene veličine.");
-                    }
+                    PdfValidation.checkSize(name, size, maximum);
                     output.write(buffer, 0, n);
                 }
             }
-            try (var pdf = Loader.loadPDF(copy.toFile())) {
-                if (pdf.isEncrypted() || pdf.getNumberOfPages() < 1) {
-                    throw new IOException();
-                }
-            } catch (IOException exception) {
-                throw new IllegalArgumentException("Dokument „" + name + "” nije čitljiv PDF bez lozinke.");
+            if (size != expectedSize) {
+                throw new IllegalArgumentException("„" + name + "” je izmijenjen tokom kopiranja. Odaberite ga ponovo.");
             }
+            PdfValidation.checkContent(copy, name);
             return new Stored(name, safeName, key, size, HexFormat.of().formatHex(digest.digest()));
         } catch (IOException exception) {
             throw new IllegalArgumentException("Ne mogu pročitati ili pohraniti PDF. Provjerite pristup datotekama.");
