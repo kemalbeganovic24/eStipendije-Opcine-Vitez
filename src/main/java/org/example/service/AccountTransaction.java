@@ -7,8 +7,11 @@ import org.example.util.ConnectionProvider;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 final class AccountTransaction {
+
+    enum Outcome { ROLLED_BACK, COMMITTED, UNKNOWN }
 
     private AccountTransaction() {}
 
@@ -53,12 +56,18 @@ final class AccountTransaction {
             SessionUser actor,
             ConnectionProvider connectionProvider
     ) throws SQLException {
+        return execute(work, actor, connectionProvider, outcome -> {});
+    }
+
+    static <T> T execute(Work<T> work, SessionUser actor, ConnectionProvider connectionProvider,
+                         Consumer<Outcome> onCompletion) throws SQLException {
         Objects.requireNonNull(work, "Operacija je obavezna.");
         Objects.requireNonNull(
                 connectionProvider,
                 "ConnectionProvider je obavezan."
         );
 
+        Outcome outcome = Outcome.ROLLED_BACK;
         try (Connection connection = connectionProvider.getConnection()) {
             connection.setAutoCommit(false);
 
@@ -69,7 +78,10 @@ final class AccountTransaction {
                     Authorization.requireCurrentSession(actor);
                 }
 
+                // Gubitak veze tokom COMMIT-a ne znači da je server odbacio upis.
+                outcome = Outcome.UNKNOWN;
                 connection.commit();
+                outcome = Outcome.COMMITTED;
                 return result;
 
             } catch (SQLException | RuntimeException exception) {
@@ -81,6 +93,8 @@ final class AccountTransaction {
 
                 throw exception;
             }
+        } finally {
+            onCompletion.accept(outcome);
         }
     }
 

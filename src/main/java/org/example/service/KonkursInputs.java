@@ -29,7 +29,7 @@ public final class KonkursInputs {
                             String koeficijent, String fiksniBodovi, String maxBodova, boolean aktivan) {
     }
 
-    /** maxMb je najveća veličina PDF-a u megabajtima (prazno = bez ograničenja). */
+    /** Prazno polje koristi podrazumijevani limit PDF-a. */
     public record Requirement(Long kategorijaId, Integer tipDokumentaId, boolean obavezan, String godinaOd,
                               String godinaDo, CiklusStudija ciklus, String maxMb, OdnosiSeNa odnosiSeNa,
                               String napomena, boolean aktivan) {

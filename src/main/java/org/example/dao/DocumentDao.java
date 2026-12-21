@@ -84,12 +84,20 @@ public final class DocumentDao {
 
     public List<DraftDocument> findDraftDocuments(Connection connection, long applicationId) throws SQLException {
         return JdbcQueries.findAll(connection, """
-                SELECT d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.verzija, f.originalni_naziv
+                SELECT d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.redni_broj, d.verzija,
+                       f.originalni_naziv, f.velicina_bajta, f.storage_kljuc, f.sha256_hash
                 FROM dokumenti_prijave d JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
-                WHERE d.prijava_id = ? AND d.redni_broj = 1 ORDER BY d.verzija
+                WHERE d.prijava_id = ? AND NOT EXISTS (
+                    SELECT 1 FROM dokumenti_prijave newer
+                    WHERE newer.prijava_id = d.prijava_id AND newer.zahtjev_dokumenta_id = d.zahtjev_dokumenta_id
+                      AND newer.subjekt_kljuc = d.subjekt_kljuc AND newer.redni_broj = d.redni_broj
+                      AND newer.verzija > d.verzija
+                )
                 """, row -> new DraftDocument(new DraftDocument.Slot(row.getLong("zahtjev_dokumenta_id"),
-                row.getObject("clan_domacinstva_id", Long.class)), row.getString("originalni_naziv"),
-                row.getInt("verzija")), applicationId);
+                row.getObject("clan_domacinstva_id", Long.class), row.getInt("redni_broj")),
+                row.getString("originalni_naziv"), row.getInt("verzija"), row.getLong("velicina_bajta"),
+                row.getString("storage_kljuc"), row.getString("sha256_hash"), DraftDocument.Integrity.UNCHECKED),
+                applicationId);
     }
 
     public List<ApplicationDocument> findByApplicationId(Connection connection, long applicationId) throws SQLException {
@@ -107,9 +115,9 @@ public final class DocumentDao {
                 JOIN prijave p ON p.id = d.prijava_id JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
                 WHERE p.id = ? AND p.status = 'DRAFT' AND d.status = 'NA_CEKANJU'
                   AND d.zahtjev_dokumenta_id = ? AND d.clan_domacinstva_id <=> ?
-                  AND d.redni_broj = 1 AND f.postavio_korisnik_id = ?
+                  AND d.redni_broj = ? AND f.postavio_korisnik_id = ?
                 """, row -> new File(row.getLong(1), row.getString(2)), applicationId, slot.requirementId(),
-                slot.memberKey(), userId);
+                slot.memberKey(), slot.number(), userId);
         for (File file : files) {
             JdbcQueries.modify(connection, "DELETE FROM dokumenti_prijave WHERE prijava_id = ? AND pdf_datoteka_id = ?",
                     applicationId, file.id());

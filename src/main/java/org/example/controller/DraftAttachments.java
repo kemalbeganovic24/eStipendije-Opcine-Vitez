@@ -15,13 +15,17 @@ import org.example.service.ApplicationDraft;
 import org.example.service.DraftRules;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 final class DraftAttachments {
     private final VBox pane;
@@ -54,8 +58,8 @@ final class DraftAttachments {
         var applicable = DraftRules.applicable(draft.requirements(), categoryId, studies, members);
         Map<Slot, RequiredDocument> rows = new LinkedHashMap<>(applicable);
         // Prilozi iz ranijeg izbora ostaju vidljivi dok student izričito ne odluči šta s njima.
-        draft.documents().keySet().forEach(slot -> rows.putIfAbsent(slot, null));
-        uploads.keySet().forEach(slot -> rows.putIfAbsent(slot, null));
+        draft.documents().keySet().forEach(slot -> rows.putIfAbsent(slot.first(), null));
+        uploads.keySet().forEach(slot -> rows.putIfAbsent(slot.first(), null));
         if (rows.isEmpty()) {
             pane.getChildren().add(new Label("Za odabrane podatke nema traženih dokumenata."));
         }
@@ -69,67 +73,118 @@ final class DraftAttachments {
             } else {
                 String title = draft.documentTypes().get(requirement.getTipDokumentaId());
                 String person = slot.memberKey() == null ? "Student" : names.get(slot.memberKey());
-                String size = requirement.getMaksimalnoBajta() == null ? "" :
-                        "  ·  do " + requirement.getMaksimalnoBajta() + " bajtova";
+                String size = "  ·  do " + sizeLabel(requirement.pdfLimitBytes()) + " po PDF-u";
                 card.getChildren().addAll(label(title, "section-title"), label(person + "  ·  "
                         + (requirement.isObavezan() ? "Obavezno" : "Opcionalno") + size, "secondary"));
                 if (requirement.getNapomena() != null) {
                     card.getChildren().add(label(requirement.getNapomena(), "secondary"));
                 }
             }
-            HBox actions = new HBox(8);
-            actions.setAlignment(Pos.CENTER_LEFT);
-            showFile(actions, slot, requirement != null);
-            card.getChildren().add(actions);
+            VBox files = new VBox(8);
+            card.getChildren().add(files);
             pane.getChildren().add(card);
+            showFiles(files, slot, requirement != null);
         });
     }
 
-    private void showFile(HBox actions, Slot slot, boolean applicable) {
+    private void showFiles(VBox files, Slot first, boolean applicable) {
+        var slots = new TreeSet<Slot>(Comparator.comparingInt(Slot::number));
+        draft.documents().keySet().stream().filter(s -> s.first().equals(first)).forEach(slots::add);
+        uploads.keySet().stream().filter(s -> s.first().equals(first)).forEach(slots::add);
+        files.getChildren().clear();
+        if (slots.isEmpty() && !applicable) {
+            pane.getChildren().remove(files.getParent());
+            return;
+        }
+        for (Slot slot : slots) {
+            files.getChildren().add(fileRow(files, slot, applicable));
+        }
+        if (applicable) {
+            Button add = new Button(slots.isEmpty() ? "Dodaj PDF" : "Dodaj još PDF-ova");
+            add.setOnAction(event -> {
+                var selected = chooser().showOpenMultipleDialog(pane.getScene().getWindow());
+                if (selected != null && !selected.isEmpty()) {
+                    int number = 1;
+                    for (File file : selected) {
+                        Slot slot;
+                        do {
+                            slot = new Slot(first.requirementId(), first.memberKey(), number++);
+                        } while (slots.contains(slot));
+                        uploads.put(slot, file.toPath());
+                    }
+                    changed.run();
+                    showFiles(files, first, true);
+                }
+            });
+            files.getChildren().add(add);
+        }
+    }
+
+    private HBox fileRow(VBox files, Slot slot, boolean applicable) {
         DraftDocument saved = draft.documents().get(slot);
         Path selected = uploads.get(slot);
         boolean removing = removals.contains(slot);
-        String name = selected != null ? selected.getFileName().toString()
-                : saved == null ? "Nema priloga" : removing ? "Za uklanjanje · " + saved.name() : saved.name();
-        Label filename = label(name, "secondary");
-        filename.setMinWidth(0);
-        filename.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(filename, Priority.ALWAYS);
-        actions.getChildren().setAll(filename);
+        String name = selected != null ? selected.getFileName().toString() : saved.name();
+        VBox details = new VBox(3, label(name, "field-label"));
+        details.setMinWidth(0);
+        HBox.setHgrow(details, Priority.ALWAYS);
+        if (selected != null || removing) {
+            details.getChildren().add(label(removing ? "Za uklanjanje" : "Odabrano · još nije sačuvano", "secondary"));
+        } else {
+            String metadata = sizeLabel(saved.sizeBytes()) + "  ·  Verzija " + saved.version();
+            details.getChildren().add(label(metadata, "secondary"));
+            switch (saved.integrity()) {
+                case VERIFIED -> details.getChildren().add(label("Lokalna kopija provjerena", "secondary"));
+                case MISMATCH -> details.getChildren().add(label("Sadržaj kopije je izmijenjen. Zamijenite PDF.", "error"));
+                case UNAVAILABLE -> details.getChildren().add(label("Kopija nije dostupna. Provjerite spremište ili zamijenite PDF.", "error"));
+                case UNCHECKED -> { }
+            }
+        }
+        HBox actions = new HBox(8, details);
+        actions.setAlignment(Pos.CENTER_LEFT);
         if (applicable && !removing) {
-            Button choose = new Button(selected == null && saved == null ? "Dodaj PDF" : "Zamijeni PDF");
+            Button choose = new Button("Zamijeni PDF");
             choose.setOnAction(event -> {
-                FileChooser chooser = new FileChooser();
-                chooser.setTitle("Odaberite PDF dokument");
-                chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF dokumenti", "*.pdf", "*.PDF"));
-                File file = chooser.showOpenDialog(pane.getScene().getWindow());
+                File file = chooser().showOpenDialog(pane.getScene().getWindow());
                 if (file != null) {
                     uploads.put(slot, file.toPath());
                     changed.run();
-                    showFile(actions, slot, true);
+                    showFiles(files, slot.first(), true);
                 }
             });
             actions.getChildren().add(choose);
         }
-        if (selected != null || saved != null) {
-            Button remove = new Button(removing ? "Vrati" : selected != null && saved != null ? "Poništi" : "Ukloni");
-            remove.setOnAction(event -> {
-                if (selected != null) {
-                    uploads.remove(slot);
-                } else if (removing) {
-                    removals.remove(slot);
-                } else {
-                    removals.add(slot);
-                }
-                changed.run();
-                if (!applicable && saved == null) {
-                    pane.getChildren().remove(actions.getParent());
-                } else {
-                    showFile(actions, slot, applicable);
-                }
-            });
-            actions.getChildren().add(remove);
+        Button remove = new Button(removing ? "Vrati" : selected != null && saved != null ? "Poništi" : "Ukloni");
+        remove.setOnAction(event -> {
+            if (selected != null) {
+                uploads.remove(slot);
+            } else if (removing) {
+                removals.remove(slot);
+            } else {
+                removals.add(slot);
+            }
+            changed.run();
+            showFiles(files, slot.first(), applicable);
+        });
+        actions.getChildren().add(remove);
+        return actions;
+    }
+
+    private static FileChooser chooser() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Odaberite PDF");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF dokumenti", "*.pdf", "*.PDF"));
+        return chooser;
+    }
+
+    private static String sizeLabel(long bytes) {
+        if (bytes < 1024) {
+            return bytes + " B";
         }
+        boolean mb = bytes >= 1024 * 1024;
+        BigDecimal value = BigDecimal.valueOf(bytes).divide(BigDecimal.valueOf(mb ? 1024 * 1024 : 1024),
+                2, RoundingMode.HALF_UP);
+        return KonkursLabels.number(value).replace('.', ',') + (mb ? " MB" : " KB");
     }
 
     private static Label label(String text, String style) {

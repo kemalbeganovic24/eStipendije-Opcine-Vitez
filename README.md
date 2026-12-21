@@ -33,7 +33,7 @@ Općina Vitez, Služba za društvene djelatnosti. *(Status saradnje: u razgovoru
 
 - **Administrator (općinski službenik):** upravlja konkursima, kriterijima, korisnicima (dodaje i uređuje korisnike, među njima i članove komisije, te ih deaktivira ili briše), dodjeljuje prijave komisiji, vodi postavke i backup, ima uvid u sve prijave i audit log
 - **Član komisije:** vidi samo prijave koje su mu dodijeljene, pregleda ih i razmatra, boduje, korigira bodove uz obrazloženje, pravi i potvrđuje rang-listu, odlučuje o žalbama
-- **User (student / aplikant):** unosi svoje podatke i podnosi prijavu za stipendiju, vidi samo vlastitu prijavu i prati njen status. Dokumente šalje elektronski putem web aplikacije (faza 2)
+- **User (student / aplikant):** unosi svoje podatke, prilaže PDF dokumente uz nacrt, vidi samo vlastitu prijavu i prati njen status.
 
 Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi i ne mijenja prijave.
 
@@ -54,11 +54,11 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 ### Prijave i dokumenti
 - U desktop aplikaciji student otvara **Prijava na konkurs**, bira otvoreni konkurs i kategoriju te prolazi kroz **Lične podatke**, **Školovanje**, **Porodicu** i **Dokumente**. Dugme **Sačuvaj nacrt** sprema prijavu u statusu `DRAFT`. Ponovnim izborom istog konkursa nastavlja se postojeći nacrt. Podnošenje i dodjela broja protokola su zaseban korak.
 - Kontaktni podaci se čuvaju na studentskom profilu. Podaci o studiju se preuzimaju iz profila pri prvom unosu, a daljnje izmjene važe samo za tu prijavu. Kućna lista uključuje podnosioca i primanja po članu.
-- PDF prilozi nacrta se pri čuvanju kopiraju u `~/.estipendija/documents`, a u bazu se upisuju metapodaci. Drugi direktorij može se zadati preko `app.documents.dir` u `application-local.properties`. Za rad s istim prilozima na više računara potrebno je zajedničko spremište. Za demonstraciju koristiti isključivo izmišljene podatke.
+- U koraku **Dokumenti** odaberite **Dodaj PDF** uz traženi dokument studenta ili člana domaćinstva. Možete odabrati više PDF-ova. **Zamijeni PDF** čuva novu verziju pojedinog priloga. **Ukloni** označava sve verzije tog priloga za brisanje, a **Vrati** poništava uklanjanje prije spremanja.
+- **Sačuvaj nacrt** provjerava format, čitljivost i veličinu svakog PDF-a. PDF mora imati barem jednu stranicu i biti bez šifriranja. Ako konkurs ne odredi limit, primjenjuje se 100 MB po PDF-u. Nacrt se može spremiti i bez svih obaveznih priloga.
 - Student sam podnosi prijavu: lični podaci, studij, kategorija, članovi domaćinstva i primanja
 - Sistem automatski dodjeljuje broj prijave, bilježi vrijeme zaprimanja i provjerava rok konkursa
 - Zaštita od dvostrukih prijava: jedan student ima jednu prijavu po konkursu
-- Slanje i prilaganje dokumenata (CIPS, potvrda o statusu studenta, kućna lista i dr.) elektronski uz validaciju tipa i veličine: **faza 2, web aplikacija**
 - Pregled dokumenata u aplikaciji, odobravanje ili odbijanje uz napomenu
 
 ### Raspodjela, bodovanje i rang-liste
@@ -84,8 +84,8 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 ## 4. Tok procesa
 
 1. Administrator kreira konkurs, kategorije, kriterije i listu obaveznih dokumenata, pa ga otvori za prijave
-2. Student sam podnosi prijavu: upisuje svoje podatke, bira kategoriju i unosi članove domaćinstva i primanja. Sistem dodjeljuje broj prijave, bilježi vrijeme zaprimanja i provjerava rok
-3. Student dokumente prilaže elektronski putem web aplikacije (faza 2) i prati status prijave
+2. Student upisuje svoje podatke, bira kategoriju, unosi članove domaćinstva i primanja te prilaže PDF dokumente uz nacrt
+3. Pri podnošenju sistem provjerava rok, dodjeljuje broj prijave i bilježi vrijeme zaprimanja. Student prati status prijave
 4. Nakon isteka roka, konkurs se zatvara za nove prijave
 5. Administrator nasumično i ravnomjerno raspoređuje prijave članovima komisije
 6. Svaki član komisije pregleda samo svoje prijave, provjerava dokumente i po potrebi traži dopunu
@@ -122,7 +122,7 @@ Pravila:
 - Kontroleri ne pristupaju bazi direktno, samo preko servisa i DAO sloja
 - Poslovna pravila (bodovanje, statusi, vlasništvo nad prijavom) žive samo u servisnom sloju
 - Svi SQL upiti koriste PreparedStatement (zaštita od SQL injectiona)
-- Dokumenti se u fazi 2 šalju putem web aplikacije, a u bazi su samo putanja, hash i metapodaci
+- Desktop aplikacija čuva PDF datoteke lokalno. U bazi su relativna putanja, SHA-256 i ostali metapodaci.
 
 **Ograničenje trenutne arhitekture:** desktop aplikacija se spaja direktno na bazu, pa svaka kopija aplikacije ima pristupne podatke. To je prihvatljivo za razvoj i demonstraciju na izmišljenim podacima, ali ne za stvarne studente (pogledati poglavlje 14 i 15).
 
@@ -318,6 +318,17 @@ Ručno pokretanje JDBC integracijskog testa:
 Integracijski test otvara konekciju s bazom i izvršava read-only `SELECT` upit. Za njegovo pokretanje moraju biti dostupne lokalne environment varijable, truststore i Aiven servis.
 
 Integracijski test je isključen iz običnog Maven testiranja kako GitHub CI ne bi zahtijevao lokalne pristupne podatke članova tima.
+
+### 2.3. Lokalna pohrana priloga
+
+Zadani direktorij je `~/.estipendija/documents`. Za drugi direktorij postavite npr. `app.documents.dir=D:/eStipendija/dokumenti` u `application-local.properties` i ponovo pokrenite aplikaciju. Koristite direktorij izvan repozitorija i isključivo izmišljene dokumente za testiranje.
+
+Pri spremanju nastaje kopija `prijava-<id>/<UUID>.pdf`. Izvorna datoteka ostaje netaknuta. Tabela `pdf_datoteke` sadrži relativnu putanju (`storage_kljuc`), generisani i izvorni naziv, veličinu, SHA-256, korisnika i vrijeme postavljanja. Tabela `dokumenti_prijave` povezuje verziju s prijavom, zahtjevom, rednim brojem i eventualnim članom domaćinstva.
+
+Pri otvaranju nacrta i nakon spremanja aplikacija provjerava veličinu i SHA-256 zadnje verzije svakog priloga. Ako kopija nedostaje ili je izmijenjena, provjerite direktorij ili zamijenite PDF. Raniji prilozi oblika `<UUID>.pdf` ostaju podržani. Aiven ne sadrži PDF-ove. Za rad s više računara potreban je pristup istom spremištu. Pri promjeni direktorija prenesite postojeće kopije uz očuvanje strukture poddirektorija.
+
+Ako spremanje ne uspije prije potvrde transakcije, aplikacija briše novonastale kopije. Označene priloge briše tek po potvrdi upisa. Ako veza pukne tokom potvrde i ishod nije poznat, obje kopije ostaju na disku. Ponovo otvorite nacrt i provjerite sačuvane verzije.
+
 ### 3. Pokretanje
 
 ```
@@ -348,6 +359,20 @@ chmod +x mvnw
 Surefire izvještaji nalaze se u `target/surefire-reports/`. CI izvršava iste
 testove u zasebnom koraku `Run JUnit tests`; neuspješan test zaustavlja build. Build također
 pada ako Surefire ne pronađe nijedan test.
+
+Za zasebnu provjeru priloga na podešenoj Aiven bazi pokrenite sljedeću naredbu. Test kreira izmišljene podatke unutar jedne transakcije, izvršava `ROLLBACK` i provjerava da testni zapisi više ne postoje. MySQL može potrošiti automatski dodijeljene ID-eve i pri poništenju transakcije.
+
+```powershell
+.\mvnw.cmd "-Dtest=Ves44DatabaseIntegrationTest" "-Dtest.excluded.groups=" "-Dves44.test.database=aiven" test
+```
+
+Za lokalnu provjeru koristite `-Dves44.test.database=local` uz istu zasebnu bazu `estipendija_ves43_test`, korisnika `ves43_tester` i varijable `VES43_TEST_PORT` i `VES43_TEST_PASSWORD` kao u `ApplicationDraftIntegrationTest`.
+
+JavaFX test priloga koristi simulirani izbor datoteka i radi bez povezivanja na bazu.
+
+```powershell
+.\mvnw.cmd "-Dtest=DraftAttachmentsIntegrationTest" "-Dtest.excluded.groups=" "-Dves44.test.ui=true" test
+```
 
 ---
 
