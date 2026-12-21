@@ -24,6 +24,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongConsumer;
 
 public class ApplicationsListController {
 
@@ -36,7 +37,9 @@ public class ApplicationsListController {
     @FXML private TextField searchField;
 
     @FXML private TableView<Application> applicationsTable;
+    @FXML private javafx.scene.control.Button detailsButton;
 
+    private LongConsumer onOpenDetails;
     @FXML private TableColumn<Application, Long> idColumn;
     @FXML private TableColumn<Application, String> protocolColumn;
     @FXML private TableColumn<Application, String> competitionColumn;
@@ -122,6 +125,27 @@ public class ApplicationsListController {
 
             return new javafx.beans.property.SimpleStringProperty(date);
         });
+
+
+        detailsButton.disableProperty().bind(
+                applicationsTable.getSelectionModel()
+                        .selectedItemProperty()
+                        .isNull()
+        );
+
+        applicationsTable.setRowFactory(table -> {
+            javafx.scene.control.TableRow<Application> row =
+                    new javafx.scene.control.TableRow<>();
+
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !row.isEmpty()) {
+                    openSelectedApplication(row.getItem());
+                }
+            });
+
+            return row;
+        });
+
 
         applicationsTable.setColumnResizePolicy(
                 TableView.UNCONSTRAINED_RESIZE_POLICY
@@ -244,4 +268,26 @@ public class ApplicationsListController {
 
         loadApplications();
     }
+
+
+    public void setOnOpenDetails(LongConsumer callback) {
+        this.onOpenDetails = callback;
+    }
+
+    @FXML
+    private void onOpenDetails() {
+        openSelectedApplication(
+                applicationsTable.getSelectionModel().getSelectedItem()
+        );
+    }
+
+    private void openSelectedApplication(Application application) {
+        if (application == null || onOpenDetails == null) {
+            return;
+        }
+
+        onOpenDetails.accept(application.getId());
+    }
+
+
 }

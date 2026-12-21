@@ -28,7 +28,7 @@ public class MainController {
     @FXML private Button themeButton;
     @FXML private StackPane content;
     @FXML private Node home;
-
+    private Node applicationsListPage;
     @FXML private Button competitionsItem;
     @FXML private Button applicationItem;
     @FXML private Button applicationsListItem;
@@ -98,14 +98,76 @@ public class MainController {
         }
     }
 
+
     @FXML
     private void onApplicationsList() {
         SessionUser user = Session.getCurrentUser();
 
-        if (user != null && user.role() == Role.ADMIN) {
-            loadPage(applicationsListItem, "applications-list.fxml");
+        if (user == null || user.role() != Role.ADMIN) {
+            return;
+        }
+
+        if (applicationsListPage != null) {
+            setPage(applicationsListItem, applicationsListPage);
+            return;
+        }
+
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    getClass().getResource("/view/applications-list.fxml")
+            );
+
+            Node page = loader.load();
+
+            ApplicationsListController controller =
+                    loader.getController();
+
+            controller.setOnOpenDetails(this::openApplicationDetails);
+
+            applicationsListPage = page;
+            setPage(applicationsListItem, page);
+
+        } catch (IOException exception) {
+            AccountTask.message(
+                    navigationStatus,
+                    "Lista prijava nije dostupna.",
+                    true
+            );
         }
     }
+
+    private void openApplicationDetails(long applicationId) {
+
+        SessionUser user = Session.getCurrentUser();
+
+        if (user == null || user.role() != Role.ADMIN) {
+            return;
+        }
+
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    getClass().getResource("/view/application-details.fxml")
+            );
+
+            Node page = loader.load();
+
+            ApplicationDetailsController controller =
+                    loader.getController();
+
+            controller.setOnBack(this::onApplicationsList);
+            controller.setApplicationId(applicationId);
+
+            setPage(applicationsListItem, page);
+
+        } catch (IOException exception) {
+            AccountTask.message(
+                    navigationStatus,
+                    "Detalji prijave nisu dostupni.",
+                    true
+            );
+        }
+    }
+
 
     @FXML
     private void onCandidate() {
@@ -121,6 +183,10 @@ public class MainController {
     }
 
     private void loadPage(Button item, String view) {
+        if (item == applicationsListItem) {
+            onApplicationsList();
+            return;
+        }
         if (item == activeItem) {
             return;
         }
