@@ -55,7 +55,9 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - U desktop aplikaciji student otvara **Prijava na konkurs**, bira otvoreni konkurs i kategoriju te prolazi kroz **Lične podatke**, **Školovanje**, **Porodicu** i **Dokumente**. Dugme **Sačuvaj nacrt** sprema prijavu u statusu `DRAFT`. Ponovnim izborom istog konkursa nastavlja se postojeći nacrt. Podnošenje i dodjela broja protokola su zaseban korak.
 - Kontaktni podaci se čuvaju na studentskom profilu. Podaci o studiju se preuzimaju iz profila pri prvom unosu, a daljnje izmjene važe samo za tu prijavu. Kućna lista uključuje podnosioca i primanja po članu.
 - U koraku **Dokumenti** odaberite **Dodaj PDF** uz traženi dokument studenta ili člana domaćinstva. Možete odabrati više PDF-ova. **Zamijeni PDF** čuva novu verziju pojedinog priloga. **Ukloni** označava sve verzije tog priloga za brisanje, a **Vrati** poništava uklanjanje prije spremanja.
-- **Sačuvaj nacrt** provjerava format, čitljivost i veličinu svakog PDF-a. PDF mora imati barem jednu stranicu i biti bez šifriranja. Ako konkurs ne odredi limit, primjenjuje se 100 MB po PDF-u. Nacrt se može spremiti i bez svih obaveznih priloga.
+- Aplikacija prihvata PDF dokumente do **12 MB po datoteci**, uključujući tačno 12 582 912 bajtova. Konkurs može odrediti manji limit za pojedini zahtjev. Dozvoljena veličina prikazuje se uz svaki zahtjev.
+- Nakon odabira aplikacija provjerava nastavak `.pdf`, veličinu, PDF zaglavlje i strukturu dokumenta. PDF mora imati barem jednu stranicu i biti bez šifriranja. Ako jedna datoteka u grupi ne prođe provjeru, cijeli novi odabir se odbija i prethodni prilozi ostaju sačuvani.
+- Klikom na **Sačuvaj nacrt** aplikacija ponovo provjerava veličinu i sadržaj svakog novog ili zamijenjenog PDF-a prema važećim pravilima konkursa. Nacrt se može spremiti i bez svih obaveznih priloga.
 - Student sam podnosi prijavu: lični podaci, studij, kategorija, članovi domaćinstva i primanja
 - Sistem automatski dodjeljuje broj prijave, bilježi vrijeme zaprimanja i provjerava rok konkursa
 - Zaštita od dvostrukih prijava: jedan student ima jednu prijavu po konkursu

@@ -86,6 +86,14 @@ class ApplicationDraftIntegrationTest {
         assertEquals(member.incomes(), resumed.members().getLast().incomes());
         assertEquals("dokaz.pdf", resumed.documents().get(slot).name());
         assertEquals(1, resumed.documents().get(slot).version());
+        var invalid = Files.writeString(directory.resolve("neispravan.pdf"), "Ovo nije PDF");
+        var second = new Slot(slot.requirementId(), null, 2);
+        var rejected = changes(resumed, resumed.members(), Map.of(second, invalid), Set.of(slot));
+        assertThrows(IllegalArgumentException.class, () -> service.save(actor, rejected));
+        assertEquals(resumed.documents(), service.open(actor, competition).documents());
+        try (var copies = Files.walk(directory.resolve("stored"))) {
+            assertEquals(1, copies.filter(Files::isRegularFile).count());
+        }
         var updated = service.save(actor, changes(resumed, resumed.members(), Map.of(slot, pdf), Set.of()));
         assertEquals(2, updated.documents().get(slot).version());
         var foreignMember = new HouseholdMember(99887766, "Tuđi član", Relation.OTAC, 1960,

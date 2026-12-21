@@ -7,6 +7,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Integrity;
 import org.example.model.DraftDocument.Slot;
@@ -16,11 +18,16 @@ import org.example.util.ThemeManager;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -30,18 +37,59 @@ import static org.mockito.Mockito.*;
 @Tag("integration")
 @EnabledIfSystemProperty(named = "ves44.test.ui", matches = "true")
 class DraftAttachmentsIntegrationTest {
+    @TempDir Path directory;
+    private VBox pane;
+    private Label status;
+    private DraftAttachments files;
+
     @Test
     void managesMultipleCopiesAndWarnsWhenSavedPdfChanged() throws Exception {
         System.setProperty("glass.platform", "Headless");
         System.setProperty("prism.order", "sw");
-        var task = new FutureTask<Void>(() -> {
-            VBox pane = new VBox();
+        var saved = new Slot(9, null, 2);
+        File one = directory.resolve("prvi.pdf").toFile();
+        try (var pdf = new PDDocument()) {
+            pdf.addPage(new PDPage());
+            pdf.save(one);
+        }
+        File three = Files.copy(one.toPath(), directory.resolve("treći.PDF")).toFile();
+        File invalid = Files.writeString(directory.resolve("slika.pdf"), "PNG slika").toFile();
+        File large = Files.write(directory.resolve("veliki.pdf"), new byte[2049]).toFile();
+        Platform.startup(() -> Platform.setImplicitExit(false));
+        try {
+            initialize(saved);
+            choose("Zamijeni PDF", one);
+            assertEquals(one.toPath(), fx(files::uploads).get(saved));
+            choose("Zamijeni PDF", invalid);
+            assertTrue(fx(status::getText).contains("slika.pdf"));
+            assertEquals(one.toPath(), fx(files::uploads).get(saved));
+            fx(() -> {
+                button(pane, "Poništi").fire();
+                return null;
+            });
+            assertTrue(fx(files::uploads).isEmpty());
+            choose("Dodaj još PDF-ova", one, large);
+            assertTrue(fx(status::getText).contains("2 KB"));
+            assertTrue(fx(files::uploads).isEmpty());
+            choose("Dodaj još PDF-ova", one, three);
+            assertEquals(Map.of(new Slot(9, null), one.toPath(), new Slot(9, null, 3), three.toPath()),
+                    fx(files::uploads));
+            assertTrue(fx(status::getText).isEmpty());
+        } finally {
+            Platform.exit();
+        }
+    }
+
+    private void initialize(Slot saved) throws Exception {
+        fx(() -> {
+            pane = new VBox();
+            status = new Label();
             ThemeManager.apply(new Scene(pane, 640, 540));
-            var files = new DraftAttachments(pane, () -> {});
+            files = new DraftAttachments(pane, pane, status);
             var requirement = new RequiredDocument();
             requirement.setId(9L);
             requirement.setTipDokumentaId(1);
-            var saved = new Slot(9, null, 2);
+            requirement.setMaksimalnoBajta(2048L);
             var document = new DraftDocument(saved, "CIPS.pdf", 1, 1024, "test.pdf", "a".repeat(64), Integrity.MISMATCH);
             files.reset(new ApplicationDraft(null, null, List.of(), List.of(), List.of(requirement),
                     Map.of(1, "Potvrda"), Map.of(saved, document)));
@@ -54,30 +102,35 @@ class DraftAttachmentsIntegrationTest {
             assertEquals(Set.of(saved), files.removals());
             button(pane, "Vrati").fire();
             assertTrue(files.removals().isEmpty());
+            return null;
+        });
+    }
 
-            File one = new File("prvi.pdf");
-            File three = new File("treći.pdf");
+    private void choose(String action, File... selection) throws Exception {
+        var completed = new CountDownLatch(1);
+        fx(() -> {
+            pane.disableProperty().addListener((obs, old, disabled) -> {
+                if (!disabled) {
+                    completed.countDown();
+                }
+            });
             try (var ignored = mockConstruction(FileChooser.class, (chooser, context) -> {
                 when(chooser.getExtensionFilters()).thenReturn(FXCollections.observableArrayList());
-                when(chooser.showOpenMultipleDialog(any())).thenReturn(List.of(one, three));
-                when(chooser.showOpenDialog(any())).thenReturn(one);
+                when(chooser.showOpenMultipleDialog(any())).thenReturn(List.of(selection));
+                when(chooser.showOpenDialog(any())).thenReturn(selection[0]);
             })) {
-                button(pane, "Zamijeni PDF").fire();
-                assertEquals(one.toPath(), files.uploads().get(saved));
-                button(pane, "Poništi").fire();
-                assertTrue(files.uploads().isEmpty());
-                button(pane, "Dodaj još PDF-ova").fire();
-                assertEquals(Map.of(new Slot(9, null), one.toPath(), new Slot(9, null, 3), three.toPath()),
-                        files.uploads());
+                button(pane, action).fire();
+                assertTrue(pane.isDisabled());
             }
             return null;
         });
-        Platform.startup(task);
-        try {
-            task.get(30, TimeUnit.SECONDS);
-        } finally {
-            Platform.exit();
-        }
+        assertTrue(completed.await(15, TimeUnit.SECONDS));
+    }
+
+    private static <T> T fx(Callable<T> operation) throws Exception {
+        var task = new FutureTask<>(operation);
+        Platform.runLater(task);
+        return task.get(30, TimeUnit.SECONDS);
     }
 
     private Button button(VBox pane, String name) {

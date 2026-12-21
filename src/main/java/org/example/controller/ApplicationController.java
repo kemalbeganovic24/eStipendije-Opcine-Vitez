@@ -86,7 +86,7 @@ public class ApplicationController {
     private void initialize() {
         actor = Authorization.require(Role.STUDENT);
         pages = List.of(personal, education, family, documents);
-        files = new DraftAttachments(attachments, this::clearMessage);
+        files = new DraftAttachments(attachments, screen, status);
         // Bez keširanja prethodnog koraka pri promjeni sadržaja ili teme.
         scroll.skinProperty().addListener((observable, old, skin) -> {
             Node viewport = scroll.lookup(".viewport");

@@ -124,7 +124,7 @@
             </VBox>
             <VBox fx:id="documents" spacing="12" visible="false" managed="false">
                 <Label text="Prilozi uz prijavu" styleClass="title"/>
-                <Label text="Za svaki zahtjev možete odabrati više PDF-ova bez lozinke. Klikom na „Sačuvaj nacrt” spremate lokalne kopije. Preostale priloge možete dodati kasnije."
+                <Label text="Možete priložiti više PDF-ova bez lozinke. Dozvoljena veličina piše uz svaki zahtjev. Klikom na „Sačuvaj nacrt” spremate lokalne kopije."
                        styleClass="secondary" wrapText="true"/>
                 <VBox fx:id="attachments" spacing="10"/>
             </VBox>
