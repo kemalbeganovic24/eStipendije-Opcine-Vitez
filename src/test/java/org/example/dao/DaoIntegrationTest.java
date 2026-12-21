@@ -64,13 +64,51 @@ class DaoIntegrationTest {
 
     @BeforeEach
     void openTransaction() throws SQLException {
-        int port = Integer.parseInt(System.getProperty("estipendija.test.dao.port"));
-        connection = DriverManager.getConnection("jdbc:mysql://127.0.0.1:" + port + "/estipendija"
-                        + "?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true",
-                System.getenv().getOrDefault("VES_DAO_TEST_USER", "root"),
-                System.getenv().getOrDefault("VES_DAO_TEST_PASSWORD", ""));
+        int port = Integer.parseInt(
+                System.getProperty("estipendija.test.dao.port")
+        );
+
+        String database = System.getProperty(
+                "estipendija.test.dao.database"
+        );
+
+        if (database == null || database.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Morate navesti posebnu testnu bazu "
+                            + "pomoću estipendija.test.dao.database."
+            );
+        }
+
+        if (!database.matches("[a-zA-Z0-9_]+")) {
+            throw new IllegalArgumentException(
+                    "Neispravan naziv testne baze."
+            );
+        }
+
+        if (database.equalsIgnoreCase("estipendija")) {
+            throw new IllegalArgumentException(
+                    "Integracijski testovi ne smiju koristiti "
+                            + "glavnu bazu estipendija."
+            );
+        }
+        String url = "jdbc:mysql://127.0.0.1:" + port
+                + "/" + database
+                + "?connectionTimeZone=UTC"
+                + "&forceConnectionTimeZoneToSession=true";
+
+        connection = DriverManager.getConnection(
+                url,
+                System.getenv().getOrDefault(
+                        "VES_DAO_TEST_USER", "root"
+                ),
+                System.getenv().getOrDefault(
+                        "VES_DAO_TEST_PASSWORD", ""
+                )
+        );
+
         connection.setAutoCommit(false);
     }
+
 
     @AfterEach
     void rollBack() throws SQLException {
@@ -297,6 +335,107 @@ class DaoIntegrationTest {
         assertEquals(new BigDecimal("1600.00"), contracts.findByCompetitionId(connection, fixture.competition().getId())
                 .getFirst().getUkupniIznos());
     }
+
+
+    @Test
+    void filtersApplicationsForVes48() throws SQLException {
+
+        Fixture fixture = insertDraft();
+        submit(fixture);
+
+        long applicationId = fixture.application().getId();
+        long competitionId = fixture.competition().getId();
+
+        Application submitted = applications.findById(
+                connection, applicationId
+        ).orElseThrow();
+
+        String protocol = submitted.getBrojProtokola();
+
+        assertNotNull(protocol);
+        assertEquals(StatusPrijave.PODNESENA, submitted.getStatus());
+
+        // 2. Dohvat bez filtera.
+        assertTrue(applications.findAll(connection).stream()
+                .anyMatch(a -> a.getId() == applicationId));
+
+        assertTrue(applications.findFiltered(
+                connection, null, null, null
+        ).stream().anyMatch(a -> a.getId() == applicationId));
+
+        // 3. Filtriranje po konkursu.
+        List<Application> byCompetition = applications.findFiltered(
+                connection, competitionId, null, ""
+        );
+
+        assertTrue(byCompetition.stream()
+                .anyMatch(a -> a.getId() == applicationId));
+
+        assertTrue(byCompetition.stream()
+                .allMatch(a -> a.getKonkursId() == competitionId));
+
+        // 4. Filtriranje po statusu.
+        List<Application> byStatus = applications.findFiltered(
+                connection, null, StatusPrijave.PODNESENA, ""
+        );
+
+        assertTrue(byStatus.stream()
+                .anyMatch(a -> a.getId() == applicationId));
+
+        assertTrue(byStatus.stream()
+                .allMatch(a -> a.getStatus() == StatusPrijave.PODNESENA));
+
+        // 5. Sva tri filtera istovremeno.
+        List<Application> combined = applications.findFiltered(
+                connection,
+                competitionId,
+                StatusPrijave.PODNESENA,
+                protocol
+        );
+
+        assertEquals(1, combined.stream()
+                .filter(a -> a.getId() == applicationId)
+                .count());
+
+        assertTrue(combined.stream()
+                .allMatch(a -> a.getKonkursId() == competitionId
+                        && a.getStatus() == StatusPrijave.PODNESENA
+                        && a.getBrojProtokola().contains(protocol)));
+
+        // 6. Nepostojeći broj protokola.
+        assertTrue(applications.findFiltered(
+                connection,
+                competitionId,
+                StatusPrijave.PODNESENA,
+                "NEPOSTOJECI_VES48_12345"
+        ).isEmpty());
+
+        // 7. Pogrešan status za ovu prijavu.
+        assertTrue(applications.findFiltered(
+                connection,
+                competitionId,
+                StatusPrijave.ODBIJENA,
+                protocol
+        ).isEmpty());
+
+        // 8. Pokušaj SQL injection napada kroz pretragu.
+        List<Application> injection = applications.findFiltered(
+                connection,
+                competitionId,
+                null,
+                "' OR 1=1 -- "
+        );
+
+        assertTrue(injection.isEmpty());
+
+        Application afterTest = applications.findById(
+                connection, applicationId
+        ).orElseThrow();
+
+        assertEquals(protocol, afterTest.getBrojProtokola());
+        assertEquals(StatusPrijave.PODNESENA, afterTest.getStatus());
+    }
+
 
     private long insertUser(String username, Role role) throws SQLException {
         String uniqueUsername = "ves24.fixture." + username;
