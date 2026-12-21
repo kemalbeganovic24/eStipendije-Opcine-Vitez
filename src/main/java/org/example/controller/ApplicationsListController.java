@@ -1,0 +1,247 @@
+
+package org.example.controller;
+
+import javafx.collections.FXCollections;
+import javafx.fxml.FXML;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.layout.VBox;
+
+import org.example.model.Application;
+import org.example.model.Konkurs;
+import org.example.model.Role;
+import org.example.model.SessionUser;
+import org.example.model.StatusPrijave;
+import org.example.service.ApplicationListService;
+import org.example.service.KonkursService;
+import org.example.util.Session;
+
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class ApplicationsListController {
+
+    @FXML private VBox screen;
+    @FXML private Label applicationCount;
+    @FXML private Label statusMessage;
+
+    @FXML private ComboBox<CompetitionChoice> competitionFilter;
+    @FXML private ComboBox<StatusPrijave> statusFilter;
+    @FXML private TextField searchField;
+
+    @FXML private TableView<Application> applicationsTable;
+
+    @FXML private TableColumn<Application, Long> idColumn;
+    @FXML private TableColumn<Application, String> protocolColumn;
+    @FXML private TableColumn<Application, String> competitionColumn;
+    @FXML private TableColumn<Application, Long> studentColumn;
+    @FXML private TableColumn<Application, String> statusColumn;
+    @FXML private TableColumn<Application, String> dateColumn;
+
+    private final ApplicationListService applicationService =
+            new ApplicationListService();
+
+    private final KonkursService konkursService =
+            new KonkursService();
+
+    private final Map<Long, String> competitionNames =
+            new HashMap<>();
+
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd.MM.yyyy. HH:mm");
+
+    private record CompetitionChoice(Long id, String name) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    @FXML
+    private void initialize() {
+
+        SessionUser actor = Session.getCurrentUser();
+
+        if (actor == null || actor.role() != Role.ADMIN) {
+            throw new SecurityException(
+                    "Nemate pravo pristupa listi prijava."
+            );
+        }
+
+        configureTable();
+        configureFilters();
+        loadInitialData();
+    }
+
+    private void configureTable() {
+
+        idColumn.setCellValueFactory(
+                new PropertyValueFactory<>("id")
+        );
+
+        protocolColumn.setCellValueFactory(
+                new PropertyValueFactory<>("brojProtokola")
+        );
+
+        studentColumn.setCellValueFactory(
+                new PropertyValueFactory<>("studentId")
+        );
+
+        competitionColumn.setCellValueFactory(data -> {
+            Application application = data.getValue();
+
+            String name = competitionNames.getOrDefault(
+                    application.getKonkursId(),
+                    "Konkurs #" + application.getKonkursId()
+            );
+
+            return new javafx.beans.property.SimpleStringProperty(name);
+        });
+
+        statusColumn.setCellValueFactory(data -> {
+            StatusPrijave status = data.getValue().getStatus();
+
+            return new javafx.beans.property.SimpleStringProperty(
+                    status == null ? "" : status.name()
+            );
+        });
+
+        dateColumn.setCellValueFactory(data -> {
+            Application application = data.getValue();
+
+            String date = application.getVrijemeZaprimanja() == null
+                    ? ""
+                    : application.getVrijemeZaprimanja()
+                    .format(DATE_FORMAT);
+
+            return new javafx.beans.property.SimpleStringProperty(date);
+        });
+
+        applicationsTable.setColumnResizePolicy(
+                TableView.UNCONSTRAINED_RESIZE_POLICY
+        );
+    }
+
+    private void configureFilters() {
+
+        statusFilter.setItems(
+                FXCollections.observableArrayList(
+                        StatusPrijave.values()
+                )
+        );
+
+        competitionFilter.setPromptText("Svi konkursi");
+        statusFilter.setPromptText("Svi statusi");
+
+        competitionFilter.setOnAction(event -> loadApplications());
+        statusFilter.setOnAction(event -> loadApplications());
+
+        searchField.setOnAction(event -> loadApplications());
+    }
+
+    private void loadInitialData() {
+
+        AccountTask.run(
+                screen,
+                statusMessage,
+                konkursService::listCompetitions,
+                this::populateCompetitions
+        );
+    }
+
+    private void populateCompetitions(List<Konkurs> competitions) {
+
+        competitionNames.clear();
+
+        competitionFilter.getItems().clear();
+
+        competitionFilter.getItems().add(
+                new CompetitionChoice(null, "Svi konkursi")
+        );
+
+        for (Konkurs konkurs : competitions) {
+
+            competitionNames.put(
+                    konkurs.getId(),
+                    konkurs.getNaziv()
+            );
+
+            competitionFilter.getItems().add(
+                    new CompetitionChoice(
+                            konkurs.getId(),
+                            konkurs.getNaziv()
+                    )
+            );
+        }
+
+        competitionFilter.getSelectionModel().selectFirst();
+
+        loadApplications();
+    }
+
+    private void loadApplications() {
+
+        SessionUser actor = Session.getCurrentUser();
+
+        CompetitionChoice selected =
+                competitionFilter.getValue();
+
+        Long competitionId =
+                selected == null ? null : selected.id();
+
+        StatusPrijave status = statusFilter.getValue();
+
+        String search = searchField.getText();
+
+        AccountTask.run(
+                screen,
+                statusMessage,
+                () -> applicationService.findFiltered(
+                        actor,
+                        competitionId,
+                        status,
+                        search
+                ),
+                this::populateApplications
+        );
+    }
+
+    private void populateApplications(List<Application> applications) {
+
+        applicationsTable.setItems(
+                FXCollections.observableArrayList(applications)
+        );
+
+        applicationCount.setText(
+                applications.size() == 1
+                        ? "1 prijava"
+                        : applications.size() + " prijava"
+        );
+    }
+
+    @FXML
+    private void onRefresh() {
+        loadInitialData();
+    }
+
+    @FXML
+    private void onSearch() {
+        loadApplications();
+    }
+
+    @FXML
+    private void onClearFilters() {
+
+        competitionFilter.getSelectionModel().selectFirst();
+        statusFilter.getSelectionModel().clearSelection();
+        searchField.clear();
+
+        loadApplications();
+    }
+}

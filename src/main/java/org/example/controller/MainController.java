@@ -31,6 +31,7 @@ public class MainController {
 
     @FXML private Button competitionsItem;
     @FXML private Button applicationItem;
+    @FXML private Button applicationsListItem;
 
     private final AuthService authService = new AuthService();
     private Button activeItem;
@@ -59,6 +60,9 @@ public class MainController {
 
         competitionsItem.setVisible(isAdmin);
         competitionsItem.setManaged(isAdmin);
+
+        applicationsListItem.setVisible(isAdmin);
+        applicationsListItem.setManaged(isAdmin);
 
         boolean isStudent = user.role() == Role.STUDENT;
         candidateItem.setVisible(isStudent);
@@ -91,6 +95,15 @@ public class MainController {
     private void onCompetitions() {
         if (Session.getCurrentUser().role() == Role.ADMIN) {
             loadPage(competitionsItem, "competitions.fxml");
+        }
+    }
+
+    @FXML
+    private void onApplicationsList() {
+        SessionUser user = Session.getCurrentUser();
+
+        if (user != null && user.role() == Role.ADMIN) {
+            loadPage(applicationsListItem, "applications-list.fxml");
         }
     }
 

@@ -52,6 +52,45 @@ public final class ApplicationDao {
                 ApplicationDao::map, competitionId);
     }
 
+    public List<Application> findAll(Connection connection) throws SQLException {
+        return JdbcQueries.findAll(
+                connection,
+                "SELECT * FROM prijave ORDER BY id DESC",
+                ApplicationDao::map
+        );
+    }
+    public List<Application> findFiltered(
+            Connection connection,
+            Long competitionId,
+            StatusPrijave status,
+            String search
+    ) throws SQLException {
+
+        String sql = """
+            SELECT *
+            FROM prijave
+            WHERE (? IS NULL OR konkurs_id = ?)
+              AND (? IS NULL OR status = ?)
+              AND (? = '' OR LOWER(COALESCE(broj_protokola, '')) LIKE ?)
+            ORDER BY id DESC
+            """;
+
+        String searchText = search == null
+                ? ""
+                : search.trim().toLowerCase();
+
+        return JdbcQueries.findAll(
+                connection,
+                sql,
+                ApplicationDao::map,
+                competitionId,
+                competitionId,
+                status == null ? null : status.name(),
+                status == null ? null : status.name(),
+                searchText,
+                "%" + searchText + "%"
+        );
+    }
     public boolean updateDetails(Connection connection, Application application) throws SQLException {
         return JdbcQueries.modify(connection, """
                 UPDATE prijave SET kategorija_id = ?, fakultet_snapshot = ?, univerzitet_snapshot = ?, smjer_snapshot = ?,

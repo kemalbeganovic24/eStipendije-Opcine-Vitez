@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.ApplicationsListController"
+            fitToWidth="true"
+            hbarPolicy="NEVER">
+
+    <VBox fx:id="screen" spacing="15">
+
+        <padding>
+            <Insets right="5" bottom="10"/>
+        </padding>
+
+        <!-- Naslov i osvjezavanje -->
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Lista prijava"
+                   styleClass="page-title"/>
+
+            <Label fx:id="applicationCount"
+                   text="0 prijava"
+                   styleClass="badge"/>
+
+            <Region HBox.hgrow="ALWAYS"/>
+
+            <Button text="Osvježi"
+                    styleClass="primary"
+                    onAction="#onRefresh"/>
+        </HBox>
+
+        <!-- Poruke i greske -->
+        <Label fx:id="statusMessage"
+               styleClass="status-message"
+               wrapText="true"
+               maxWidth="Infinity"/>
+
+        <!-- Filteri -->
+        <VBox spacing="12" styleClass="card">
+
+            <Label text="Filtriranje prijava"
+                   styleClass="title"/>
+
+            <HBox spacing="12" alignment="CENTER_LEFT">
+
+                <VBox spacing="5" HBox.hgrow="ALWAYS">
+                    <Label text="Konkurs"/>
+                    <ComboBox fx:id="competitionFilter"
+                              promptText="Svi konkursi"
+                              maxWidth="Infinity"/>
+                </VBox>
+
+                <VBox spacing="5" HBox.hgrow="ALWAYS">
+                    <Label text="Status prijave"/>
+                    <ComboBox fx:id="statusFilter"
+                              promptText="Svi statusi"
+                              maxWidth="Infinity"/>
+                </VBox>
+
+            </HBox>
+
+            <HBox spacing="10" alignment="CENTER_LEFT">
+
+                <TextField fx:id="searchField"
+                           promptText="Pretraži po broju protokola..."
+                           HBox.hgrow="ALWAYS"/>
+
+                <Button text="Pretraži"
+                        styleClass="primary"
+                        onAction="#onSearch"/>
+
+                <Button text="Očisti filtere"
+                        onAction="#onClearFilters"/>
+
+            </HBox>
+        </VBox>
+
+        <!-- Tabela prijava -->
+        <VBox spacing="10">
+
+            <Label text="Pregled prijava"
+                   styleClass="title"/>
+
+            <TableView fx:id="applicationsTable"
+                       prefHeight="420"
+                       minHeight="250"
+                       minWidth="750">
+
+                <placeholder>
+                    <Label text="Nema prijava za prikaz."/>
+                </placeholder>
+
+                <columns>
+                    <TableColumn fx:id="idColumn"
+                                 text="ID"
+                                 prefWidth="65"/>
+
+                    <TableColumn fx:id="protocolColumn"
+                                 text="Broj protokola"
+                                 prefWidth="150"/>
+
+                    <TableColumn fx:id="competitionColumn"
+                                 text="Konkurs"
+                                 prefWidth="190"/>
+
+                    <TableColumn fx:id="studentColumn"
+                                 text="ID studenta"
+                                 prefWidth="110"/>
+
+                    <TableColumn fx:id="statusColumn"
+                                 text="Status"
+                                 prefWidth="140"/>
+
+                    <TableColumn fx:id="dateColumn"
+                                 text="Datum prijave"
+                                 prefWidth="145"/>
+                </columns>
+
+            </TableView>
+        </VBox>
+
+    </VBox>
+</ScrollPane>
