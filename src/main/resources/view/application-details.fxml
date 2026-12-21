@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.ApplicationDetailsController"
+            fitToWidth="true"
+            hbarPolicy="NEVER">
+
+    <VBox fx:id="screen" spacing="18" fillWidth="true">
+
+        <padding>
+            <Insets top="4" right="8" bottom="20" left="4"/>
+        </padding>
+
+        <!-- NASLOV -->
+        <HBox alignment="CENTER_LEFT" spacing="12">
+
+            <VBox spacing="5">
+                <Label text="Detalji prijave"
+                       styleClass="page-title"/>
+
+                <Label fx:id="protocolLabel"
+                       text="Broj protokola: —"
+                       styleClass="secondary"/>
+            </VBox>
+
+            <Region HBox.hgrow="ALWAYS"/>
+
+            <Label fx:id="statusBadge"
+                   text="Učitavanje..."
+                   styleClass="badge"/>
+        </HBox>
+
+        <!-- AKCIJE -->
+
+        <!-- AKCIJE -->
+        <HBox alignment="CENTER_LEFT" spacing="10">
+
+            <Button fx:id="backButton"
+                    text="← Nazad na listu"
+                    onAction="#onBack"/>
+
+            <Button fx:id="refreshButton"
+                    text="Osvježi"
+                    onAction="#onRefresh"/>
+
+            <Button fx:id="copyProtocolButton"
+                    text="Kopiraj broj protokola"
+                    onAction="#onCopyProtocol"/>
+
+        </HBox>
+
+        <Label fx:id="statusMessage"
+               styleClass="status-message"
+               wrapText="true"
+               maxWidth="Infinity"
+               visible="false"
+               managed="false"/>
+
+        <!-- OSNOVNI PODACI -->
+        <VBox spacing="15" styleClass="card">
+
+            <Label text="Osnovni podaci o prijavi"
+                   styleClass="title"/>
+
+            <GridPane hgap="25" vgap="14">
+
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="50"/>
+                    <ColumnConstraints percentWidth="50"/>
+                </columnConstraints>
+
+                <VBox spacing="5" GridPane.columnIndex="0"
+                      GridPane.rowIndex="0">
+                    <Label text="Broj prijave"
+                           styleClass="meta-label"/>
+                    <Label fx:id="applicationIdLabel"
+                           text="—"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="1"
+                      GridPane.rowIndex="0">
+                    <Label text="Datum podnošenja"
+                           styleClass="meta-label"/>
+                    <Label fx:id="submissionDateLabel"
+                           text="—"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="0"
+                      GridPane.rowIndex="1">
+                    <Label text="Konkurs"
+                           styleClass="meta-label"/>
+                    <Label fx:id="competitionNameLabel"
+                           text="—"
+                           wrapText="true"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="1"
+                      GridPane.rowIndex="1">
+                    <Label text="Akademska godina"
+                           styleClass="meta-label"/>
+                    <Label fx:id="academicYearLabel"
+                           text="—"
+                           styleClass="field-label"/>
+                </VBox>
+
+            </GridPane>
+        </VBox>
+
+        <!-- KANDIDAT -->
+        <VBox spacing="15" styleClass="card">
+
+            <Label text="Podaci o kandidatu"
+                   styleClass="title"/>
+
+            <GridPane hgap="25" vgap="14">
+
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="50"/>
+                    <ColumnConstraints percentWidth="50"/>
+                </columnConstraints>
+
+                <VBox spacing="5" GridPane.columnIndex="0"
+                      GridPane.rowIndex="0">
+                    <Label text="Ime i prezime"
+                           styleClass="meta-label"/>
+                    <Label fx:id="candidateNameLabel"
+                           text="—"
+                           wrapText="true"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="1"
+                      GridPane.rowIndex="0">
+                    <Label text="ID kandidata"
+                           styleClass="meta-label"/>
+                    <Label fx:id="studentIdLabel"
+                           text="—"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="0"
+                      GridPane.rowIndex="1">
+                    <Label text="Email"
+                           styleClass="meta-label"/>
+                    <Label fx:id="emailLabel"
+                           text="—"
+                           wrapText="true"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="1"
+                      GridPane.rowIndex="1">
+                    <Label text="Mjesto prebivališta"
+                           styleClass="meta-label"/>
+                    <Label fx:id="residenceLabel"
+                           text="—"
+                           wrapText="true"
+                           styleClass="field-label"/>
+                </VBox>
+
+            </GridPane>
+        </VBox>
+
+        <!-- AKADEMSKI PODACI -->
+        <VBox spacing="15" styleClass="card">
+
+            <Label text="Akademski podaci"
+                   styleClass="title"/>
+
+            <GridPane hgap="25" vgap="14">
+
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="50"/>
+                    <ColumnConstraints percentWidth="50"/>
+                </columnConstraints>
+
+                <VBox spacing="5" GridPane.columnIndex="0"
+                      GridPane.rowIndex="0">
+                    <Label text="Univerzitet"
+                           styleClass="meta-label"/>
+                    <Label fx:id="universityLabel"
+                           text="—"
+                           wrapText="true"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="1"
+                      GridPane.rowIndex="0">
+                    <Label text="Fakultet"
+                           styleClass="meta-label"/>
+                    <Label fx:id="facultyLabel"
+                           text="—"
+                           wrapText="true"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="0"
+                      GridPane.rowIndex="1">
+                    <Label text="Smjer"
+                           styleClass="meta-label"/>
+                    <Label fx:id="studyProgramLabel"
+                           text="—"
+                           wrapText="true"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="1"
+                      GridPane.rowIndex="1">
+                    <Label text="Ciklus studija"
+                           styleClass="meta-label"/>
+                    <Label fx:id="studyCycleLabel"
+                           text="—"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="0"
+                      GridPane.rowIndex="2">
+                    <Label text="Godina studija"
+                           styleClass="meta-label"/>
+                    <Label fx:id="studyYearLabel"
+                           text="—"
+                           styleClass="field-label"/>
+                </VBox>
+
+                <VBox spacing="5" GridPane.columnIndex="1"
+                      GridPane.rowIndex="2">
+                    <Label text="Prosjek ocjena"
+                           styleClass="meta-label"/>
+                    <Label fx:id="averageGradeLabel"
+                           text="—"
+                           styleClass="field-label"/>
+                </VBox>
+
+            </GridPane>
+        </VBox>
+
+        <!-- DOMACINSTVO -->
+        <VBox spacing="12" styleClass="card">
+
+            <HBox alignment="CENTER_LEFT">
+                <Label text="Članovi domaćinstva"
+                       styleClass="title"/>
+
+                <Region HBox.hgrow="ALWAYS"/>
+
+                <Label fx:id="householdCountLabel"
+                       text="0 članova"
+                       styleClass="badge"/>
+            </HBox>
+
+            <TableView fx:id="householdTable"
+                       prefHeight="230"
+                       minHeight="150">
+
+                <placeholder>
+                    <Label text="Nema evidentiranih članova domaćinstva."/>
+                </placeholder>
+
+                <columns>
+                    <TableColumn fx:id="memberNameColumn"
+                                 text="Ime i prezime"
+                                 prefWidth="190"/>
+
+                    <TableColumn fx:id="relationColumn"
+                                 text="Srodstvo"
+                                 prefWidth="130"/>
+
+                    <TableColumn fx:id="birthYearColumn"
+                                 text="Godina rođenja"
+                                 prefWidth="140"/>
+
+                    <TableColumn fx:id="memberStatusColumn"
+                                 text="Status"
+                                 prefWidth="150"/>
+                </columns>
+            </TableView>
+        </VBox>
+
+        <!-- DOKUMENTACIJA -->
+        <VBox spacing="12" styleClass="card">
+
+            <HBox alignment="CENTER_LEFT">
+                <Label text="Priložena dokumentacija"
+                       styleClass="title"/>
+
+                <Region HBox.hgrow="ALWAYS"/>
+
+                <Label fx:id="documentCountLabel"
+                       text="0 dokumenata"
+                       styleClass="badge"/>
+            </HBox>
+
+            <TableView fx:id="documentsTable"
+                       prefHeight="210"
+                       minHeight="140">
+
+                <placeholder>
+                    <Label text="Nema priložene dokumentacije."/>
+                </placeholder>
+
+                <columns>
+                    <TableColumn fx:id="documentIdColumn"
+                                 text="ID"
+                                 prefWidth="90"/>
+
+                    <TableColumn fx:id="documentStatusColumn"
+                                 text="Status dokumenta"
+                                 prefWidth="180"/>
+
+                    <TableColumn fx:id="documentNoteColumn"
+                                 text="Napomena"
+                                 prefWidth="310"/>
+                </columns>
+            </TableView>
+
+            <Label text="Pregled PDF dokumenata i slika bit će dostupan kroz VES-50."
+                   wrapText="true"
+                   styleClass="secondary"/>
+        </VBox>
+
+        <!-- NAPOMENA -->
+        <VBox spacing="8" styleClass="card">
+            <Label text="Napomena uz prijavu"
+                   styleClass="section-title"/>
+
+            <Label fx:id="applicationNoteLabel"
+                   text="Nema napomene."
+                   wrapText="true"
+                   maxWidth="Infinity"/>
+        </VBox>
+
+    </VBox>
+</ScrollPane>

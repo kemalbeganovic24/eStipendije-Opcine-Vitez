@@ -81,8 +81,22 @@
         <!-- Tabela prijava -->
         <VBox spacing="10">
 
-            <Label text="Pregled prijava"
-                   styleClass="title"/>
+
+            <HBox alignment="CENTER_LEFT" spacing="10">
+
+                <Label text="Pregled prijava"
+                       styleClass="title"/>
+
+                <Region HBox.hgrow="ALWAYS"/>
+
+                <Button fx:id="detailsButton"
+                        text="Detalji prijave"
+                        styleClass="primary"
+                        onAction="#onOpenDetails"
+                        disable="true"/>
+
+            </HBox>
+
 
             <TableView fx:id="applicationsTable"
                        prefHeight="420"

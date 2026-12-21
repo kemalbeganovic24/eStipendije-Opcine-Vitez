@@ -436,6 +436,64 @@ class DaoIntegrationTest {
         assertEquals(StatusPrijave.PODNESENA, afterTest.getStatus());
     }
 
+    @Test
+    void loadsApplicationDetailsForVes49() throws SQLException {
+
+        // Kreiranje testne prijave
+        Fixture fixture = insertDraft();
+        submit(fixture);
+
+        long applicationId = fixture.application().getId();
+
+        // Dohvat osnovnih podataka prijave
+        Application application = applications
+                .findById(connection, applicationId)
+                .orElseThrow();
+
+        assertEquals(applicationId, application.getId());
+        assertEquals(StatusPrijave.PODNESENA,
+                application.getStatus());
+
+        assertNotNull(application.getBrojProtokola());
+        assertNotNull(application.getVrijemeZaprimanja());
+
+        // Dohvat kandidata
+        Student student = candidates
+                .findById(connection, application.getStudentId())
+                .orElseThrow();
+
+        assertEquals(application.getStudentId(), student.getId());
+
+        // Dohvat korisničkog računa kandidata
+        var account = users
+                .findById(connection, student.getKorisnikId())
+                .orElseThrow();
+
+        assertEquals(Role.STUDENT, account.role());
+        assertEquals(student.getKorisnikId(),
+                account.user().getId());
+
+        // Dohvat konkursa
+        Konkurs competition = competitions
+                .findById(connection, application.getKonkursId())
+                .orElseThrow();
+
+        assertEquals(fixture.competition().getId(),
+                competition.getId());
+
+        // Dohvat članova domaćinstva
+        var household = new HouseholdDao()
+                .findByApplication(connection, applicationId);
+
+        assertFalse(household.isEmpty());
+
+        // Prijava bez priloženih dokumenata
+        var applicationDocuments = documents
+                .findByApplicationId(connection, applicationId);
+
+        assertTrue(applicationDocuments.isEmpty());
+    }
+
 
     private long insertUser(String username, Role role) throws SQLException {
         String uniqueUsername = "ves24.fixture." + username;
