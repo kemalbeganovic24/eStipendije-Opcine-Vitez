@@ -364,6 +364,19 @@ Surefire izvještaji nalaze se u `target/surefire-reports/`. CI izvršava iste
 testove u zasebnom koraku `Run JUnit tests`; neuspješan test zaustavlja build. Build također
 pada ako Surefire ne pronađe nijedan test.
 
+Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
+
+Za integracioni test uploada zamijenite `naziv-testnog-bucketa` nazivom zasebnog R2 bucketa.
+U lokalnom `application-local.properties` podesite `r2.endpoint`, `r2.access-key` i `r2.secret-key`
+s pravima za upis, čitanje i brisanje objekata u tom bucketu.
+
+```powershell
+.\mvnw.cmd "-Dtest=Ves143R2UploadIntegrationTest" "-Dtest.excluded.groups=" "-Dves143.test.bucket=naziv-testnog-bucketa" test
+```
+
+Test šalje generisani PDF pod nasumičnim ključem, provjerava preuzeti sadržaj, MIME tip, veličinu i SHA-256
+te na kraju briše svoj probni objekt. Bez `ves143.test.bucket` test se preskače i ne koristi `r2.bucket` aplikacije.
+
 Za zasebnu provjeru priloga na podešenoj Aiven bazi pokrenite sljedeću naredbu. Test kreira izmišljene podatke unutar jedne transakcije, izvršava `ROLLBACK` i provjerava da testni zapisi više ne postoje. MySQL može potrošiti automatski dodijeljene ID-eve i pri poništenju transakcije.
 
 ```powershell
