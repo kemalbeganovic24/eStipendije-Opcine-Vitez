@@ -11,8 +11,10 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public final class DocumentDao {
     public record PdfMetadata(long id, String originalName, String safeName, String storageKey, long sizeBytes,
@@ -84,21 +86,29 @@ public final class DocumentDao {
     }
 
     public List<DraftDocument> findDraftDocuments(Connection connection, long applicationId) throws SQLException {
-        return JdbcQueries.findAll(connection, """
-                SELECT d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.redni_broj, d.verzija,
+        record VersionRow(DraftDocument.Slot slot, int version, String name, long size, LocalDateTime createdAt,
+                          String key, String hash) {}
+        var rows = JdbcQueries.findAll(connection, """
+                SELECT d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.redni_broj, d.verzija, d.kreiran_at,
                        f.originalni_naziv, f.velicina_bajta, f.storage_kljuc, f.sha256_hash
                 FROM dokumenti_prijave d JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
-                WHERE d.prijava_id = ? AND NOT EXISTS (
-                    SELECT 1 FROM dokumenti_prijave newer
-                    WHERE newer.prijava_id = d.prijava_id AND newer.zahtjev_dokumenta_id = d.zahtjev_dokumenta_id
-                      AND newer.subjekt_kljuc = d.subjekt_kljuc AND newer.redni_broj = d.redni_broj
-                      AND newer.verzija > d.verzija
-                )
-                """, row -> new DraftDocument(new DraftDocument.Slot(row.getLong("zahtjev_dokumenta_id"),
+                WHERE d.prijava_id = ?
+                ORDER BY d.zahtjev_dokumenta_id, d.subjekt_kljuc, d.redni_broj, d.verzija DESC
+                """, row -> new VersionRow(new DraftDocument.Slot(row.getLong("zahtjev_dokumenta_id"),
                 row.getObject("clan_domacinstva_id", Long.class), row.getInt("redni_broj")),
-                row.getString("originalni_naziv"), row.getInt("verzija"), row.getLong("velicina_bajta"),
-                row.getString("storage_kljuc"), row.getString("sha256_hash"), DraftDocument.Integrity.UNCHECKED),
+                row.getInt("verzija"), row.getString("originalni_naziv"), row.getLong("velicina_bajta"),
+                row.getObject("kreiran_at", LocalDateTime.class), row.getString("storage_kljuc"), row.getString("sha256_hash")),
                 applicationId);
+
+        var bySlot = rows.stream().collect(Collectors.groupingBy(VersionRow::slot, LinkedHashMap::new, Collectors.toList()));
+        return bySlot.values().stream().map(versions -> {
+            var latest = versions.getFirst();
+            var history = versions.stream().skip(1)
+                    .map(v -> new DraftDocument.PreviousVersion(v.version(), v.name(), v.size(), v.createdAt()))
+                    .toList();
+            return new DraftDocument(latest.slot(), latest.name(), latest.version(), latest.size(), latest.key(),
+                    latest.hash(), DraftDocument.Integrity.UNCHECKED, history);
+        }).toList();
     }
 
     public List<ApplicationDocument> findByApplicationId(Connection connection, long applicationId) throws SQLException {

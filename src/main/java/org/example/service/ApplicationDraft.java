@@ -20,6 +20,18 @@ public record ApplicationDraft(Student student, Application application, List<Ka
                                List<HouseholdMember> members, List<RequiredDocument> requirements,
                                Map<Integer, String> documentTypes, Map<Slot, DraftDocument> documents) {
 
+    int nextDocumentVersion(Slot slot) {
+        DraftDocument previous = documents.get(slot);
+        if (previous == null) {
+            return 1;
+        }
+        // dokumenti_prijave.verzija je SMALLINT UNSIGNED.
+        if (previous.version() >= 65535) {
+            throw new IllegalArgumentException("Dostignut je najveći broj verzija ovog priloga.");
+        }
+        return previous.version() + 1;
+    }
+
     public record Contact(String parent, String address, String town, String municipality, String phone) {
         public static Contact from(Student student) {
             return new Contact(student.getImeRoditelja(), student.getAdresa(), student.getMjesto(),

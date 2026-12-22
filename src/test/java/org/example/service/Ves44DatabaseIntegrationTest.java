@@ -9,6 +9,7 @@ import org.example.dao.DocumentDao;
 import org.example.dao.ReferenceDao;
 import org.example.dao.StudentDao;
 import org.example.dao.UserDao;
+import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Integrity;
 import org.example.model.DraftDocument.Slot;
 import org.example.model.Kategorija;
@@ -119,12 +120,35 @@ class Ves44DatabaseIntegrationTest {
                 assertEquals(Integrity.VERIFIED, resumed.documents().get(second).integrity());
                 var replaced = service.save(actor, changes(resumed, Map.of(first, other), Set.of()));
                 assertEquals(2, replaced.documents().get(first).version());
+                assertEquals(List.of(new DraftDocument.PreviousVersion(1, metadata.originalName(), metadata.sizeBytes(),
+                        row.getKreiranAt())), replaced.documents().get(first).history());
                 assertEquals(Integrity.VERIFIED, replaced.documents().get(first).integrity());
                 assertEquals(saved.documents().get(second), replaced.documents().get(second));
                 assertEquals(4, documents.findByApplicationId(c, applicationId).size());
                 assertTrue(Files.exists(copy));
 
-                var removed = service.save(actor, changes(replaced, Map.of(), Set.of(first)));
+                var third = pdf("Treći.pdf", 3);
+                service.save(actor, changes(replaced, Map.of(first, third), Set.of()));
+                var reopened = service.open(actor, competition);
+                var latest = reopened.documents().get(first);
+                assertEquals(3, latest.version());
+                assertEquals("Treći.pdf", latest.name());
+                assertEquals(List.of(2, 1), latest.history().stream().map(DraftDocument.PreviousVersion::version).toList());
+                assertEquals(List.of("Drugi.pdf", "Potvrda Č.PDF"),
+                        latest.history().stream().map(DraftDocument.PreviousVersion::name).toList());
+                assertEquals(saved.documents().get(second), reopened.documents().get(second));
+                assertEquals(saved.documents().get(memberSlot), reopened.documents().get(memberSlot));
+                var versions = documents.findByApplicationId(c, applicationId).stream()
+                        .filter(d -> d.getZahtjevDokumentaId() == requirement && d.getRedniBroj() == 1).toList();
+                assertEquals(3, versions.size());
+                assertEquals(row.getId(), versions.getFirst().getId());
+                assertEquals(pdfId, versions.getFirst().getPdfDatotekaId());
+                assertEquals(3, versions.stream().map(d -> d.getPdfDatotekaId()).distinct().count());
+                assertEquals(metadata, documents.findPdfById(c, pdfId).orElseThrow());
+                assertArrayEquals(changed, Files.readAllBytes(copy));
+                assertEquals(-1, Files.mismatch(other, storage.resolve(replaced.documents().get(first).storageKey())));
+
+                var removed = service.save(actor, changes(reopened, Map.of(), Set.of(first)));
                 assertEquals(Set.of(second, memberSlot), removed.documents().keySet());
                 assertEquals(2, documents.findByApplicationId(c, applicationId).size());
                 assertTrue(documents.findPdfById(c, pdfId).isEmpty());
