@@ -7,6 +7,12 @@ db.password=OVDJE_LOZINKA
 db.truststorePassword=OVDJE_LOZINKA_TRUSTSTOREA
 app.initial-admin-password=OVDJE_ADMIN_LOZINKA
 
+# Cloudflare R2 (S3)
+r2.endpoint=
+r2.bucket=
+r2.access-key=
+r2.secret-key=
+
 # Opcioni direktorij za lokalne PDF kopije. Zadano: ~/.estipendija/documents
 # Na Windowsu koristi / u putanji. Ne spremati dokumente u repozitorij.
 # app.documents.dir=D:/eStipendija/dokumenti
