@@ -3,8 +3,10 @@ package org.example.service;
 import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Integrity;
 import org.example.util.AppConfig;
+import software.amazon.awssdk.core.exception.SdkException;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
@@ -17,17 +19,22 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
+import static java.nio.file.StandardOpenOption.WRITE;
 
 /** Kopije PDF-ova u spremištu. Izvorni fajl koji student odabere nikad se ne mijenja. */
-final class DraftFiles {
+final class DraftFiles implements AutoCloseable {
     record Stored(String original, String safeName, String key, long size, String hash) {}
 
     private static final Pattern SAFE_NAME = Pattern.compile("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}[.]pdf");
+    private static final String R2_PREFIX = "r2/";
     private final Path folder;
+    private final Supplier<FileStorageService> storageFactory;
+    private FileStorageService storage;
     private final List<Path> created = new ArrayList<>();
     private final List<Path> removed = new ArrayList<>();
 
@@ -38,7 +45,26 @@ final class DraftFiles {
     }
 
     DraftFiles(Path folder) {
+        this(folder, null);
+    }
+
+    DraftFiles(Path folder, Supplier<FileStorageService> storageFactory) {
         this.folder = folder.toAbsolutePath().normalize();
+        this.storageFactory = storageFactory;
+    }
+
+    private FileStorageService storage() {
+        if (storage == null) {
+            storage = storageFactory.get();
+        }
+        return storage;
+    }
+
+    @Override
+    public void close() {
+        if (storage != null) {
+            storage.close();
+        }
     }
 
     private static String prefix(long applicationId) {
@@ -49,33 +75,72 @@ final class DraftFiles {
         long expectedSize = PdfValidation.checkSource(source, maximum);
         String name = source.getFileName().toString();
         String safeName = UUID.randomUUID() + ".pdf";
-        String key = prefix(applicationId) + safeName;
-        Path copy = folder.resolve(key);
+        boolean remote = storageFactory != null;
+        String key = (remote ? R2_PREFIX : "") + prefix(applicationId) + safeName;
         try {
-            Files.createDirectories(copy.getParent());
-            if (!safeParent(copy)) {
-                throw new IOException();
-            }
-            MessageDigest digest = sha256();
-            long size = 0;
-            try (var input = Files.newInputStream(source, NOFOLLOW_LINKS);
-                 var output = new DigestOutputStream(Files.newOutputStream(copy, CREATE_NEW), digest)) {
-                created.add(copy);
-                byte[] buffer = new byte[8192];
-                int n;
-                while ((n = input.read(buffer)) != -1) {
-                    size += n;
-                    PdfValidation.checkSize(name, size, maximum);
-                    output.write(buffer, 0, n);
+            Path copy = remote ? Files.createTempFile("estipendija-", ".pdf") : folder.resolve(key);
+            if (!remote) {
+                Files.createDirectories(copy.getParent());
+                if (!safeParent(copy)) {
+                    throw new IOException();
                 }
             }
-            if (size != expectedSize) {
-                throw new IllegalArgumentException("„" + name + "” je izmijenjen tokom kopiranja. Odaberite ga ponovo.");
+            try {
+                String hash = copyAndValidate(source, copy, expectedSize, maximum);
+                if (remote) {
+                    upload(key, copy);
+                }
+                return new Stored(name, safeName, key, expectedSize, hash);
+            } finally {
+                if (remote) {
+                    removeTemporaryCopy(copy);
+                }
             }
-            PdfValidation.checkContent(copy, name);
-            return new Stored(name, safeName, key, size, HexFormat.of().formatHex(digest.digest()));
         } catch (IOException exception) {
-            throw new IllegalArgumentException("Ne mogu pročitati ili pohraniti PDF. Provjerite pristup datotekama.");
+            throw new IllegalArgumentException("Ne mogu pročitati ili pohraniti PDF. Provjerite pristup datotekama.", exception);
+        }
+    }
+
+    // Provjera, SHA-256 i upload koriste istu kopiju, čak i ako se izvornik izmijeni.
+    private String copyAndValidate(Path source, Path copy, long expectedSize, long maximum) throws IOException {
+        String name = source.getFileName().toString();
+        MessageDigest digest = sha256();
+        long size = 0;
+        var mode = storageFactory == null ? CREATE_NEW : WRITE;
+        try (var input = Files.newInputStream(source, NOFOLLOW_LINKS);
+             var output = new DigestOutputStream(Files.newOutputStream(copy, mode, NOFOLLOW_LINKS), digest)) {
+            if (storageFactory == null) {
+                created.add(copy);
+            }
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = input.read(buffer)) != -1) {
+                size += n;
+                PdfValidation.checkSize(name, size, maximum);
+                output.write(buffer, 0, n);
+            }
+        }
+        if (size != expectedSize) {
+            throw new IllegalArgumentException("„" + name + "” je izmijenjen tokom kopiranja. Odaberite ga ponovo.");
+        }
+        PdfValidation.checkContent(copy, name);
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private void upload(String key, Path copy) {
+        try {
+            storage().upload(key, copy, PdfValidation.MIME_TYPE);
+        } catch (SdkException | IllegalStateException | IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Slanje PDF-a u spremište nije uspjelo. Pokušajte ponovo.", exception);
+        }
+    }
+
+    private static void removeTemporaryCopy(Path copy) {
+        try {
+            Files.deleteIfExists(copy);
+        } catch (IOException exception) {
+            System.getLogger(DraftFiles.class.getName()).log(System.Logger.Level.WARNING,
+                    "Nije uspjelo uklanjanje privremene PDF kopije.");
         }
     }
 
@@ -88,22 +153,36 @@ final class DraftFiles {
     }
 
     Integrity verify(long applicationId, DraftDocument document) {
-        Path path = resolve(applicationId, document.storageKey());
+        String key = document.storageKey();
         try {
+            if (key.startsWith(R2_PREFIX)) {
+                String remotePrefix = R2_PREFIX + prefix(applicationId);
+                if (storageFactory == null || !key.startsWith(remotePrefix)
+                        || !SAFE_NAME.matcher(key.substring(remotePrefix.length())).matches()) {
+                    return Integrity.UNAVAILABLE;
+                }
+                return verifyContent(storage().download(key), document);
+            }
+            Path path = resolve(applicationId, key);
             if (path == null || !safeParent(path) || !Files.isRegularFile(path, NOFOLLOW_LINKS)) {
                 return Integrity.UNAVAILABLE;
             }
             if (Files.size(path) != document.sizeBytes()) {
                 return Integrity.MISMATCH;
             }
-            MessageDigest digest = sha256();
-            try (var input = new DigestInputStream(Files.newInputStream(path, NOFOLLOW_LINKS), digest)) {
-                input.transferTo(OutputStream.nullOutputStream());
-            }
-            return HexFormat.of().formatHex(digest.digest()).equalsIgnoreCase(document.sha256())
-                    ? Integrity.VERIFIED : Integrity.MISMATCH;
-        } catch (IOException exception) {
+            return verifyContent(Files.newInputStream(path, NOFOLLOW_LINKS), document);
+        } catch (IOException | SdkException | IllegalStateException | IllegalArgumentException exception) {
             return Integrity.UNAVAILABLE;
+        }
+    }
+
+    private static Integrity verifyContent(InputStream content, DraftDocument document) throws IOException {
+        MessageDigest digest = sha256();
+        try (var input = new DigestInputStream(content, digest)) {
+            long size = input.transferTo(OutputStream.nullOutputStream());
+            return size == document.sizeBytes()
+                    && HexFormat.of().formatHex(digest.digest()).equalsIgnoreCase(document.sha256())
+                    ? Integrity.VERIFIED : Integrity.MISMATCH;
         }
     }
 

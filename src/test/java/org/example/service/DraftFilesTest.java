@@ -70,11 +70,11 @@ class DraftFilesTest {
     }
 
     @Test
-    void usesLowerOfCompetitionLimitAndTwelveMegabytes() {
+    void usesLowerOfCompetitionLimitAndTenMegabytes() {
         var requirement = new RequiredDocument();
-        assertEquals(12L * 1024 * 1024, requirement.pdfLimitBytes());
+        assertEquals(10L * 1024 * 1024, requirement.pdfLimitBytes());
         requirement.setMaksimalnoBajta(100L * 1024 * 1024);
-        assertEquals(12L * 1024 * 1024, requirement.pdfLimitBytes());
+        assertEquals(10L * 1024 * 1024, requirement.pdfLimitBytes());
         requirement.setMaksimalnoBajta(1234L);
         assertEquals(1234L, requirement.pdfLimitBytes());
     }

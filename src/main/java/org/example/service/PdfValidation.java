@@ -19,6 +19,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 /** Ista pravila za odabir datoteke i za kopiju koja se povezuje s prijavom. */
 public final class PdfValidation {
+    static final String MIME_TYPE = "application/pdf";
     private static final byte[] HEADER = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private PdfValidation() {}
@@ -46,6 +47,11 @@ public final class PdfValidation {
                 throw new IllegalArgumentException("„" + name + "” nije obična datoteka. Odaberite PDF dokument.");
             }
             checkSize(name, attributes.size(), maximum);
+            String mimeType = Files.probeContentType(source);
+            // Ako sistem ne prepoznaje MIME tip, format i dalje moraju potvrditi zaglavlje i PDFBox.
+            if (mimeType != null && !MIME_TYPE.equalsIgnoreCase(mimeType)) {
+                throw new IllegalArgumentException("„" + name + "” nema MIME tip application/pdf.");
+            }
             return attributes.size();
         } catch (IOException exception) {
             throw new IllegalArgumentException("Datoteka „" + name + "” nije dostupna. Odaberite je ponovo.", exception);
