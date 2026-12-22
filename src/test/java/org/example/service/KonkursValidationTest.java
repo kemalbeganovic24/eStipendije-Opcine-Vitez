@@ -154,12 +154,12 @@ class KonkursValidationTest {
     }
 
     @Test
-    void pdfLimitCanBeStricterButNeverHigherThanTwelveMegabytes() {
-        for (String value : List.of("", "12", "12,0")) {
+    void pdfLimitCanBeStricterButNeverHigherThanTenMegabytes() {
+        for (String value : List.of("", "10", "10,0")) {
             var input = new KonkursInputs.Requirement(null, 3, true, "", "", null, value, null, "", true);
-            assertEquals(12L * 1024 * 1024, KonkursValidation.requirement(input, 9).pdfLimitBytes());
+            assertEquals(10L * 1024 * 1024, KonkursValidation.requirement(input, 9).pdfLimitBytes());
         }
-        for (String value : List.of("0", "-1", "0,01", "12,1", "100")) {
+        for (String value : List.of("0", "-1", "0,01", "10,1", "100")) {
             var input = new KonkursInputs.Requirement(null, 3, true, "", "", null, value, null, "", true);
             assertThrows(IllegalArgumentException.class, () -> KonkursValidation.requirement(input, 9));
         }

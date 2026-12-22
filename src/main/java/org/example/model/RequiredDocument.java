@@ -2,7 +2,7 @@
 package org.example.model;
 
 public class RequiredDocument {
-    public static final int MAX_PDF_MB = 12;
+    public static final int MAX_PDF_MB = 10;
     public static final long MAX_PDF_BYTES = MAX_PDF_MB * 1024L * 1024L;
 
     private Long id;

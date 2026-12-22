@@ -564,7 +564,7 @@ class DaoIntegrationTest {
 
     private long insertPdf(long uploader, String key) throws SQLException {
         return documents.insertPdf(connection, "Dokument D'Amico.pdf", key + ".pdf", "ves24/" + key + ".pdf", 1000,
-                "a".repeat(64), uploader);
+                "application/pdf", "a".repeat(64), uploader);
     }
 
     private Ranking publishRanking(Fixture fixture, int version, String type) throws SQLException {

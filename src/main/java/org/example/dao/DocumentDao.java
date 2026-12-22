@@ -16,23 +16,24 @@ import java.util.Optional;
 
 public final class DocumentDao {
     public record PdfMetadata(long id, String originalName, String safeName, String storageKey, long sizeBytes,
-                              String sha256, long uploadedBy, LocalDateTime uploadedAt) {
+                              String mimeType, String sha256, long uploadedBy, LocalDateTime uploadedAt) {
     }
 
     public long insertPdf(Connection connection, String originalName, String safeName, String storageKey,
-                          long sizeBytes, String sha256, long uploadedBy) throws SQLException {
+                          long sizeBytes, String mimeType, String sha256, long uploadedBy) throws SQLException {
         return JdbcQueries.insert(connection, """
                 INSERT INTO pdf_datoteke (originalni_naziv, sigurni_naziv, storage_kljuc, velicina_bajta,
-                                          sha256_hash, postavio_korisnik_id)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, originalName, safeName, storageKey, sizeBytes, sha256, uploadedBy);
+                                          mime_tip, sha256_hash, postavio_korisnik_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, originalName, safeName, storageKey, sizeBytes, mimeType, sha256, uploadedBy);
     }
 
     public Optional<PdfMetadata> findPdfById(Connection connection, long id) throws SQLException {
         return JdbcQueries.findOne(connection, "SELECT * FROM pdf_datoteke WHERE id = ?", row -> new PdfMetadata(
                 row.getLong("id"), row.getString("originalni_naziv"), row.getString("sigurni_naziv"),
-                row.getString("storage_kljuc"), row.getLong("velicina_bajta"), row.getString("sha256_hash"),
-                row.getLong("postavio_korisnik_id"), row.getObject("postavljeno_at", LocalDateTime.class)), id);
+                row.getString("storage_kljuc"), row.getLong("velicina_bajta"), row.getString("mime_tip"),
+                row.getString("sha256_hash"), row.getLong("postavio_korisnik_id"),
+                row.getObject("postavljeno_at", LocalDateTime.class)), id);
     }
 
     public long insertRequirement(Connection connection, RequiredDocument requirement) throws SQLException {

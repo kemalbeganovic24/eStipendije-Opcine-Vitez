@@ -55,8 +55,8 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - U desktop aplikaciji student otvara **Prijava na konkurs**, bira otvoreni konkurs i kategoriju te prolazi kroz **Lične podatke**, **Školovanje**, **Porodicu** i **Dokumente**. Dugme **Sačuvaj nacrt** sprema prijavu u statusu `DRAFT`. Ponovnim izborom istog konkursa nastavlja se postojeći nacrt. Podnošenje i dodjela broja protokola su zaseban korak.
 - Kontaktni podaci se čuvaju na studentskom profilu. Podaci o studiju se preuzimaju iz profila pri prvom unosu, a daljnje izmjene važe samo za tu prijavu. Kućna lista uključuje podnosioca i primanja po članu.
 - U koraku **Dokumenti** odaberite **Dodaj PDF** uz traženi dokument studenta ili člana domaćinstva. Možete odabrati više PDF-ova. **Zamijeni PDF** čuva novu verziju pojedinog priloga. **Ukloni** označava sve verzije tog priloga za brisanje, a **Vrati** poništava uklanjanje prije spremanja.
-- Aplikacija prihvata PDF dokumente do **12 MB po datoteci**, uključujući tačno 12 582 912 bajtova. Konkurs može odrediti manji limit za pojedini zahtjev. Dozvoljena veličina prikazuje se uz svaki zahtjev.
-- Nakon odabira aplikacija provjerava nastavak `.pdf`, veličinu, PDF zaglavlje i strukturu dokumenta. PDF mora imati barem jednu stranicu i biti bez šifriranja. Ako jedna datoteka u grupi ne prođe provjeru, cijeli novi odabir se odbija i prethodni prilozi ostaju sačuvani.
+- Aplikacija prihvata PDF dokumente do **10 MB po datoteci**, uključujući tačno 10 485 760 bajtova. Konkurs može odrediti manji limit za pojedini zahtjev. Dozvoljena veličina prikazuje se uz svaki zahtjev.
+- Nakon odabira aplikacija provjerava nastavak `.pdf`, MIME tip, veličinu, PDF zaglavlje i strukturu dokumenta. PDF mora imati barem jednu stranicu i biti bez šifriranja. Ako jedna datoteka u grupi ne prođe provjeru, cijeli novi odabir se odbija i prethodni prilozi ostaju sačuvani.
 - Klikom na **Sačuvaj nacrt** aplikacija ponovo provjerava veličinu i sadržaj svakog novog ili zamijenjenog PDF-a prema važećim pravilima konkursa. Nacrt se može spremiti i bez svih obaveznih priloga.
 - Student sam podnosi prijavu: lični podaci, studij, kategorija, članovi domaćinstva i primanja
 - Sistem automatski dodjeljuje broj prijave, bilježi vrijeme zaprimanja i provjerava rok konkursa
@@ -124,7 +124,7 @@ Pravila:
 - Kontroleri ne pristupaju bazi direktno, samo preko servisa i DAO sloja
 - Poslovna pravila (bodovanje, statusi, vlasništvo nad prijavom) žive samo u servisnom sloju
 - Svi SQL upiti koriste PreparedStatement (zaštita od SQL injectiona)
-- Desktop aplikacija čuva PDF datoteke lokalno. U bazi su relativna putanja, SHA-256 i ostali metapodaci.
+- Desktop aplikacija šalje nove PDF priloge u Cloudflare R2. U bazi čuva ključ objekta, veličinu, MIME tip, SHA-256 i ostale metapodatke.
 
 **Ograničenje trenutne arhitekture:** desktop aplikacija se spaja direktno na bazu, pa svaka kopija aplikacije ima pristupne podatke. To je prihvatljivo za razvoj i demonstraciju na izmišljenim podacima, ali ne za stvarne studente (pogledati poglavlje 14 i 15).
 
@@ -321,15 +321,15 @@ Integracijski test otvara konekciju s bazom i izvršava read-only `SELECT` upit.
 
 Integracijski test je isključen iz običnog Maven testiranja kako GitHub CI ne bi zahtijevao lokalne pristupne podatke članova tima.
 
-### 2.3. Lokalna pohrana priloga
+### 2.3. Pohrana priloga
 
-Zadani direktorij je `~/.estipendija/documents`. Za drugi direktorij postavite npr. `app.documents.dir=D:/eStipendija/dokumenti` u `application-local.properties` i ponovo pokrenite aplikaciju. Koristite direktorij izvan repozitorija i isključivo izmišljene dokumente za testiranje.
+Za slanje novih PDF-ova u Cloudflare R2 popunite `r2.endpoint`, `r2.bucket`, `r2.access-key` i `r2.secret-key` u lokalnom `application-local.properties`. Za testiranje koristite isključivo izmišljene dokumente.
 
-Pri spremanju nastaje kopija `prijava-<id>/<UUID>.pdf`. Izvorna datoteka ostaje netaknuta. Tabela `pdf_datoteke` sadrži relativnu putanju (`storage_kljuc`), generisani i izvorni naziv, veličinu, SHA-256, korisnika i vrijeme postavljanja. Tabela `dokumenti_prijave` povezuje verziju s prijavom, zahtjevom, rednim brojem i eventualnim članom domaćinstva.
+Pri spremanju nacrta aplikacija provjerava privremenu kopiju PDF-a, računa SHA-256 i šalje tu kopiju pod ključem `r2/prijava-<id>/<UUID>.pdf`. Izvorna datoteka ostaje netaknuta. Nakon uspješnog slanja u `pdf_datoteke` upisuje ključ objekta (`storage_kljuc`), generisani i izvorni naziv, veličinu, MIME tip `application/pdf`, SHA-256 i korisnika. Baza bilježi vrijeme postavljanja.
 
-Pri otvaranju nacrta i nakon spremanja aplikacija provjerava veličinu i SHA-256 zadnje verzije svakog priloga. Ako kopija nedostaje ili je izmijenjena, provjerite direktorij ili zamijenite PDF. Raniji prilozi oblika `<UUID>.pdf` ostaju podržani. Aiven ne sadrži PDF-ove. Za rad s više računara potreban je pristup istom spremištu. Pri promjeni direktorija prenesite postojeće kopije uz očuvanje strukture poddirektorija.
+Pri otvaranju nacrta i nakon spremanja aplikacija provjerava veličinu i SHA-256 zadnje verzije svakog priloga. Ranije lokalne priloge `<UUID>.pdf` i `prijava-<id>/<UUID>.pdf` i dalje čita iz `~/.estipendija/documents` ili direktorija zadanog postavkom `app.documents.dir`.
 
-Ako spremanje ne uspije prije potvrde transakcije, aplikacija briše novonastale kopije. Označene priloge briše tek po potvrdi upisa. Ako veza pukne tokom potvrde i ishod nije poznat, obje kopije ostaju na disku. Ponovo otvorite nacrt i provjerite sačuvane verzije.
+Ako nakon slanja u R2 ne uspije upis u bazu, objekt može ostati u spremištu. Uklanjanje priloga iz nacrta još ne briše objekt iz R2.
 
 ### 3. Pokretanje
 

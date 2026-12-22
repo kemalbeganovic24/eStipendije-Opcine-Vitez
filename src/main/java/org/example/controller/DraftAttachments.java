@@ -174,7 +174,7 @@ final class DraftAttachments {
             String metadata = sizeLabel(saved.sizeBytes()) + "  ·  Verzija " + saved.version();
             details.getChildren().add(label(metadata, "secondary"));
             switch (saved.integrity()) {
-                case VERIFIED -> details.getChildren().add(label("Lokalna kopija provjerena", "secondary"));
+                case VERIFIED -> details.getChildren().add(label("Sadržaj PDF-a provjeren", "secondary"));
                 case MISMATCH -> details.getChildren().add(label("Sadržaj kopije je izmijenjen. Zamijenite PDF.", "error"));
                 case UNAVAILABLE -> details.getChildren().add(label("Kopija nije dostupna. Provjerite spremište ili zamijenite PDF.", "error"));
                 case UNCHECKED -> { }

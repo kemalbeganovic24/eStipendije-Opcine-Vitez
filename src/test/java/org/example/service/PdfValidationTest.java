@@ -19,11 +19,11 @@ import static java.nio.file.StandardOpenOption.APPEND;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PdfValidationTest {
-    private static final int LIMIT = 12 * 1024 * 1024;
+    private static final int LIMIT = 10 * 1024 * 1024;
     @TempDir Path directory;
 
     @Test
-    void acceptsExactlyTwelveMegabytesAndRejectsOneExtraByteBeforeCopying() throws IOException {
+    void acceptsExactlyTenMegabytesAndRejectsOneExtraByteBeforeCopying() throws IOException {
         Path path = pdf("Potvrda.PdF");
         // Razmak prije startxref ne mijenja pozicije objekata niti pokazivač na xref.
         byte[] original = Files.readAllBytes(path);
@@ -44,7 +44,7 @@ class PdfValidationTest {
         Files.writeString(path, "\n", APPEND);
         assertEquals(LIMIT + 1L, Files.size(path));
         var error = assertThrows(IllegalArgumentException.class, () -> PdfValidation.validate(path, Long.MAX_VALUE));
-        assertTrue(error.getMessage().contains("12 MB"));
+        assertTrue(error.getMessage().contains("10 MB"));
         assertThrows(IllegalArgumentException.class, () -> storage.store(7, path, Long.MAX_VALUE));
         assertFalse(Files.exists(directory.resolve("stored/prijava-7")));
     }

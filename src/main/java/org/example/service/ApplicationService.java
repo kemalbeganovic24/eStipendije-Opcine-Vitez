@@ -39,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public class ApplicationService {
@@ -53,14 +54,21 @@ public class ApplicationService {
     private final AuditDao audit = new AuditDao();
     private final ConnectionProvider connections;
     private final Path folder;
+    private final Supplier<FileStorageService> storage;
 
     public ApplicationService() {
-        this(DatabaseConnection::getConnection, DraftFiles.defaultFolder());
+        this(DatabaseConnection::getConnection, DraftFiles.defaultFolder(), FileStorageService::new);
     }
 
+    // Eksplicitno zadano lokalno spremište za rad bez pristupa R2.
     ApplicationService(ConnectionProvider connections, Path folder) {
+        this(connections, folder, null);
+    }
+
+    ApplicationService(ConnectionProvider connections, Path folder, Supplier<FileStorageService> storage) {
         this.connections = connections;
         this.folder = folder;
+        this.storage = storage;
     }
 
     public List<Konkurs> available(SessionUser actor) throws SQLException {
@@ -78,26 +86,28 @@ public class ApplicationService {
     public ApplicationDraft open(SessionUser actor, long competitionId) throws SQLException {
         requireStudent(actor);
         var draft = AccountTransaction.runAuthorized(actor, c -> load(c, actor, competitionId), connections);
-        return verifyDocuments(actor, draft);
+        try (var files = new DraftFiles(folder, storage)) {
+            return verifyDocuments(actor, draft, files);
+        }
     }
 
     public ApplicationDraft save(SessionUser actor, Changes changes) throws SQLException {
         requireStudent(actor);
-        DraftFiles files = new DraftFiles(folder);
-        ApplicationDraft saved = AccountTransaction.execute(c -> {
-            ApplicationDraft current = load(c, actor, changes.competitionId());
-            saveDraft(c, actor, current, changes, files);
-            return load(c, actor, changes.competitionId());
-        }, actor, connections, files::finish);
-        return verifyDocuments(actor, saved);
+        try (var files = new DraftFiles(folder, storage)) {
+            ApplicationDraft saved = AccountTransaction.execute(c -> {
+                ApplicationDraft current = load(c, actor, changes.competitionId());
+                saveDraft(c, actor, current, changes, files);
+                return load(c, actor, changes.competitionId());
+            }, actor, connections, files::finish);
+            return verifyDocuments(actor, saved, files);
+        }
     }
 
-    // Čitanje svih lokalnih kopija može potrajati. Ne držimo zaključane redove u bazi.
-    private ApplicationDraft verifyDocuments(SessionUser actor, ApplicationDraft draft) {
+    // Provjeravamo sadržaj priloga izvan transakcije, bez zaključanih redova u bazi.
+    private ApplicationDraft verifyDocuments(SessionUser actor, ApplicationDraft draft, DraftFiles files) {
         if (draft.documents().isEmpty()) {
             return draft;
         }
-        DraftFiles files = new DraftFiles(folder);
         Map<Slot, DraftDocument> checked = new HashMap<>();
         draft.documents().forEach((slot, file) ->
                 checked.put(slot, file.checked(files.verify(draft.application().getId(), file))));
@@ -216,7 +226,7 @@ public class ApplicationService {
             RequiredDocument requirement = slots.get(slot.first());
             var stored = files.store(current.application().getId(), upload.getValue(), requirement.pdfLimitBytes());
             long pdf = documents.insertPdf(c, stored.original(), stored.safeName(), stored.key(), stored.size(),
-                    stored.hash(), actor.id());
+                    PdfValidation.MIME_TYPE, stored.hash(), actor.id());
             Long member = slot.memberKey() == null ? null : ids.get(slot.memberKey());
             var document = new ApplicationDocument(current.application().getId(), slot.requirementId(), member, pdf);
             document.setRedniBroj(slot.number());
