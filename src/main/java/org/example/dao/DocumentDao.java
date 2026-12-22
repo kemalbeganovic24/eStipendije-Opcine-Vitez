@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -118,24 +119,46 @@ public final class DocumentDao {
                 """, DocumentDao::map, applicationId);
     }
 
-    public List<String> removeDraftDocument(Connection connection, long applicationId, DraftDocument.Slot slot,
-                                             long userId) throws SQLException {
+    public record RemovedDocument(long pdfId, String key, boolean pdfDeleted) {}
+
+    public List<RemovedDocument> removeDraftDocument(Connection connection, long applicationId, DraftDocument.Slot slot,
+                                                     long userId) throws SQLException {
         record File(long id, String key) {}
         List<File> files = JdbcQueries.findAll(connection, """
                 SELECT f.id, f.storage_kljuc FROM dokumenti_prijave d
                 JOIN prijave p ON p.id = d.prijava_id JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
                 WHERE p.id = ? AND p.status = 'DRAFT' AND d.status = 'NA_CEKANJU'
-                  AND d.zahtjev_dokumenta_id = ? AND d.clan_domacinstva_id <=> ?
+                  AND d.zahtjev_dokumenta_id = ? AND d.subjekt_kljuc = ?
                   AND d.redni_broj = ? AND f.postavio_korisnik_id = ?
+                ORDER BY f.id FOR UPDATE
                 """, row -> new File(row.getLong(1), row.getString(2)), applicationId, slot.requirementId(),
-                slot.memberKey(), slot.number(), userId);
+                slot.memberKey() == null ? 0L : slot.memberKey(), slot.number(), userId);
+        List<RemovedDocument> removed = new ArrayList<>();
         for (File file : files) {
-            JdbcQueries.modify(connection, "DELETE FROM dokumenti_prijave WHERE prijava_id = ? AND pdf_datoteka_id = ?",
-                    applicationId, file.id());
-            JdbcQueries.modify(connection, "DELETE FROM pdf_datoteke WHERE id = ? AND postavio_korisnik_id = ?",
-                    file.id(), userId);
+            if (!JdbcQueries.modify(connection, """
+                    DELETE FROM dokumenti_prijave WHERE prijava_id = ? AND pdf_datoteka_id = ? AND status = 'NA_CEKANJU'
+                    """, applicationId, file.id())) {
+                throw new SQLException("Prilog je u međuvremenu izmijenjen.");
+            }
+            boolean deleted = JdbcQueries.modify(connection, """
+                    DELETE FROM pdf_datoteke
+                    WHERE id = ? AND postavio_korisnik_id = ?
+                      AND NOT EXISTS (SELECT 1 FROM dokumenti_prijave WHERE pdf_datoteka_id = ?)
+                      AND NOT EXISTS (SELECT 1 FROM zalbe WHERE prilog_pdf_id = ?)
+                      AND NOT EXISTS (SELECT 1 FROM ugovori WHERE pdf_datoteka_id = ?)
+                      AND NOT EXISTS (SELECT 1 FROM backup_evidencija WHERE storage_kljuc = ?)
+                    """, file.id(), userId, file.id(), file.id(), file.id(), file.key());
+            removed.add(new RemovedDocument(file.id(), file.key(), deleted));
         }
-        return files.stream().map(File::key).toList();
+        return removed;
+    }
+
+    /** Sve veze na PDF vode preko kataloga. Backup koristi ključ direktno. */
+    public boolean isStorageKeyReferencedForUpdate(Connection connection, String key) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT id FROM pdf_datoteke WHERE storage_kljuc = ? FOR UPDATE",
+                row -> row.getLong(1), key).isPresent()
+                || JdbcQueries.findOne(connection, "SELECT id FROM backup_evidencija WHERE storage_kljuc = ? FOR UPDATE",
+                row -> row.getLong(1), key).isPresent();
     }
 
     public boolean review(Connection connection, long id, StatusDokumenta decision, String note, long reviewerId)
