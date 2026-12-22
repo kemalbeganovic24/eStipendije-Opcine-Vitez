@@ -7,6 +7,7 @@ import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -17,10 +18,42 @@ import java.util.Arrays;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.file.StandardOpenOption.APPEND;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 class PdfValidationTest {
     private static final int LIMIT = 10 * 1024 * 1024;
     @TempDir Path directory;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"image/png", "text/plain", "application/octet-stream"})
+    void rejectsConflictingMimeEvenForAValidPdfBeforeUpload(String mime) throws IOException {
+        Path source = pdf("potvrda.pdf");
+        try (var system = mockStatic(Files.class, CALLS_REAL_METHODS);
+             var files = new DraftFiles(directory, () -> fail("Neispravan PDF ne smije doći do R2 klijenta"))) {
+            system.when(() -> Files.probeContentType(source)).thenReturn(mime);
+            var error = assertThrows(IllegalArgumentException.class, () -> PdfValidation.validate(source, LIMIT));
+            assertTrue(error.getMessage().contains("MIME"));
+            assertThrows(IllegalArgumentException.class, () -> files.store(7, source, LIMIT));
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"application/pdf", "APPLICATION/PDF"})
+    void checksContentEvenWhenMimeIsPdfOrUnknown(String mime) throws IOException {
+        Path valid = pdf("dokaz.PDF");
+        Path fake = Files.writeString(directory.resolve("slika.pdf"), "PNG datoteka");
+        long size = Files.size(valid);
+        try (var system = mockStatic(Files.class, CALLS_REAL_METHODS);
+             var files = new DraftFiles(directory, () -> fail("Lažni PDF ne smije biti poslan"))) {
+            system.when(() -> Files.probeContentType(valid)).thenReturn(mime);
+            system.when(() -> Files.probeContentType(fake)).thenReturn(mime);
+            assertEquals(size, PdfValidation.validate(valid, LIMIT));
+            assertThrows(IllegalArgumentException.class, () -> PdfValidation.validate(fake, LIMIT));
+            assertThrows(IllegalArgumentException.class, () -> files.store(7, fake, LIMIT));
+        }
+    }
 
     @Test
     void acceptsExactlyTenMegabytesAndRejectsOneExtraByteBeforeCopying() throws IOException {
