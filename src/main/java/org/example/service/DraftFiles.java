@@ -37,6 +37,8 @@ final class DraftFiles implements AutoCloseable {
     private FileStorageService storage;
     private final List<Path> created = new ArrayList<>();
     private final List<Path> removed = new ArrayList<>();
+    private final List<R2Cleanup.Candidate> uploaded = new ArrayList<>();
+    private final List<R2Cleanup.Candidate> detached = new ArrayList<>();
 
     static Path defaultFolder() {
         String directory = AppConfig.get("app.documents.dir");
@@ -69,6 +71,11 @@ final class DraftFiles implements AutoCloseable {
 
     private static String prefix(long applicationId) {
         return "prijava-" + applicationId + "/";
+    }
+
+    private static boolean validRemoteKey(long applicationId, String key) {
+        String expected = R2_PREFIX + prefix(applicationId);
+        return key.startsWith(expected) && SAFE_NAME.matcher(key.substring(expected.length())).matches();
     }
 
     Stored store(long applicationId, Path source, long maximum) {
@@ -130,6 +137,8 @@ final class DraftFiles implements AutoCloseable {
     private void upload(String key, Path copy) {
         try {
             storage().upload(key, copy, PdfValidation.MIME_TYPE);
+            // I prvi INSERT može pasti prije nego što baza dodijeli ID.
+            uploaded.add(new R2Cleanup.Candidate(key, null));
         } catch (SdkException | IllegalStateException | IllegalArgumentException exception) {
             throw new IllegalArgumentException("Slanje PDF-a u spremište nije uspjelo. Pokušajte ponovo.", exception);
         }
@@ -156,9 +165,7 @@ final class DraftFiles implements AutoCloseable {
         String key = document.storageKey();
         try {
             if (key.startsWith(R2_PREFIX)) {
-                String remotePrefix = R2_PREFIX + prefix(applicationId);
-                if (storageFactory == null || !key.startsWith(remotePrefix)
-                        || !SAFE_NAME.matcher(key.substring(remotePrefix.length())).matches()) {
+                if (storageFactory == null || !validRemoteKey(applicationId, key)) {
                     return Integrity.UNAVAILABLE;
                 }
                 return verifyContent(storage().download(key), document);
@@ -199,11 +206,27 @@ final class DraftFiles implements AutoCloseable {
                 && folder.toRealPath().resolve(parent.getFileName()).equals(parent.toRealPath());
     }
 
+    void removeAfterCommit(long applicationId, String key, long pdfId) {
+        if (key.startsWith(R2_PREFIX)) {
+            if (storageFactory == null || !validRemoteKey(applicationId, key)) {
+                throw new IllegalArgumentException("Nije moguće sigurno ukloniti PDF iz spremišta ove prijave.");
+            }
+            detached.add(new R2Cleanup.Candidate(key, pdfId));
+            return;
+        }
+        removeAfterCommit(applicationId, key);
+    }
+
     void removeAfterCommit(long applicationId, String key) {
         Path path = resolve(applicationId, key);
         if (path != null) {
             removed.add(path);
         }
+    }
+
+    void finish(AccountTransaction.Outcome outcome, R2Cleanup cleanup) {
+        finish(outcome);
+        cleanup.finish(outcome, uploaded, detached, key -> storage().delete(key));
     }
 
     void finish(AccountTransaction.Outcome outcome) {

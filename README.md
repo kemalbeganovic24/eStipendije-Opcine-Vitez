@@ -329,7 +329,9 @@ Pri spremanju nacrta aplikacija provjerava privremenu kopiju PDF-a, računa SHA-
 
 Pri otvaranju nacrta i nakon spremanja aplikacija provjerava veličinu i SHA-256 zadnje verzije svakog priloga. Ranije lokalne priloge `<UUID>.pdf` i `prijava-<id>/<UUID>.pdf` i dalje čita iz `~/.estipendija/documents` ili direktorija zadanog postavkom `app.documents.dir`.
 
-Ako nakon slanja u R2 ne uspije upis u bazu, objekt može ostati u spremištu. Uklanjanje priloga iz nacrta još ne briše objekt iz R2.
+Pri uklanjanju priloga aplikacija zadržava PDF ako ga još koristi drugi dokument, žalba, ugovor ili evidencija backupa. Nakon potvrde transakcije ponovo provjerava ključ u bazi i briše iz R2 samo objekte bez referenci. Zamjena PDF-a zadržava ranije verzije.
+
+Ako upis u bazu ne uspije i baza potvrdi poništavanje transakcije, ista provjera vrijedi samo za nove objekte poslane tokom tog spremanja. Ako ishod transakcije nije poznat, provjera referenci ne uspije ili se zahtjev za brisanje ne može evidentirati, objekti ostaju u R2. Zahtjev i ishod brisanja bilježe se u `audit_log` za entitet `r2_objekti`. Ako brisanje nije potvrđeno, provjerite ključ iz upozorenja i audit zapisa prije ponovnog pokušaja.
 
 ### 3. Pokretanje
 

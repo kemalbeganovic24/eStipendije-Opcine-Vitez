@@ -67,10 +67,10 @@ final class AccountTransaction {
                 "ConnectionProvider je obavezan."
         );
 
-        Outcome outcome = Outcome.ROLLED_BACK;
+        Outcome outcome = Outcome.UNKNOWN;
         try (Connection connection = connectionProvider.getConnection()) {
             connection.setAutoCommit(false);
-
+            boolean commitAttempted = false;
             try {
                 T result = work.execute(connection);
 
@@ -79,7 +79,7 @@ final class AccountTransaction {
                 }
 
                 // Gubitak veze tokom COMMIT-a ne znači da je server odbacio upis.
-                outcome = Outcome.UNKNOWN;
+                commitAttempted = true;
                 connection.commit();
                 outcome = Outcome.COMMITTED;
                 return result;
@@ -87,7 +87,10 @@ final class AccountTransaction {
             } catch (SQLException | RuntimeException exception) {
                 try {
                     connection.rollback();
-                } catch (SQLException rollbackFailure) {
+                    if (!commitAttempted) {
+                        outcome = Outcome.ROLLED_BACK;
+                    }
+                } catch (SQLException | RuntimeException rollbackFailure) {
                     exception.addSuppressed(rollbackFailure);
                 }
 

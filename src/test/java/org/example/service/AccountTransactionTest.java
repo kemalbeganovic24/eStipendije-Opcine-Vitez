@@ -147,6 +147,7 @@ class AccountTransactionTest {
     @Test
     void rollbackFailureIsPreserved() throws Exception {
         SessionUser actor = login();
+        var outcomes = new ArrayList<AccountTransaction.Outcome>();
 
         doThrow(new SQLException("Rollback failed"))
                 .when(connection).rollback();
@@ -154,9 +155,10 @@ class AccountTransactionTest {
         SQLException error = assertThrows(SQLException.class, () ->
                 AccountTransaction.execute(c -> {
                     throw new SQLException("Original failure");
-                }, actor, () -> connection)
+                }, actor, () -> connection, outcomes::add)
         );
 
+        assertEquals(List.of(AccountTransaction.Outcome.UNKNOWN), outcomes);
         assertEquals("Original failure", error.getMessage());
         assertEquals(1, error.getSuppressed().length);
         assertEquals(

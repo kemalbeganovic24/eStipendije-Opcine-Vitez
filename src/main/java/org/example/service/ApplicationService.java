@@ -94,11 +94,12 @@ public class ApplicationService {
     public ApplicationDraft save(SessionUser actor, Changes changes) throws SQLException {
         requireStudent(actor);
         try (var files = new DraftFiles(folder, storage)) {
+            var cleanup = new R2Cleanup(connections, documents, audit, actor.id());
             ApplicationDraft saved = AccountTransaction.execute(c -> {
                 ApplicationDraft current = load(c, actor, changes.competitionId());
                 saveDraft(c, actor, current, changes, files);
                 return load(c, actor, changes.competitionId());
-            }, actor, connections, files::finish);
+            }, actor, connections, outcome -> files.finish(outcome, cleanup));
             return verifyDocuments(actor, saved, files);
         }
     }
@@ -210,7 +211,13 @@ public class ApplicationService {
             if (removed.isEmpty()) {
                 throw new IllegalArgumentException("Dokument se ne može ukloniti iz nacrta.");
             }
-            removed.forEach(key -> files.removeAfterCommit(app.getId(), key));
+            for (var file : removed) {
+                if (file.pdfDeleted()) {
+                    files.removeAfterCommit(app.getId(), file.key(), file.pdfId());
+                    audit.log(c, actor.id(), "DELETE", "pdf_datoteke", file.pdfId(),
+                            "Uklonjen zapis PDF-a bez referenci za prijavu " + app.getId());
+                }
+            }
             audit.log(c, actor.id(), "UPDATE", "prijave", app.getId(),
                     "Uklonjen prilog " + slot.number() + " za zahtjev " + slot.requirementId());
         }
