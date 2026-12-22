@@ -223,6 +223,7 @@ public class ApplicationService {
                              Map<Slot, RequiredDocument> slots, Map<Long, Long> ids) throws SQLException {
         for (var upload : input.uploads().entrySet()) {
             Slot slot = upload.getKey();
+            int version = current.nextDocumentVersion(slot);
             RequiredDocument requirement = slots.get(slot.first());
             var stored = files.store(current.application().getId(), upload.getValue(), requirement.pdfLimitBytes());
             long pdf = documents.insertPdf(c, stored.original(), stored.safeName(), stored.key(), stored.size(),
@@ -230,10 +231,8 @@ public class ApplicationService {
             Long member = slot.memberKey() == null ? null : ids.get(slot.memberKey());
             var document = new ApplicationDocument(current.application().getId(), slot.requirementId(), member, pdf);
             document.setRedniBroj(slot.number());
-            DraftDocument previous = current.documents().get(slot);
-            if (previous != null) {
-                document.setVerzija(previous.version() + 1);
-            }
+            document.setVerzija(version);
+            // Zamjena uvijek dobija novi red i novi PDF. Prethodni red zadržava svoj status i datoteku.
             long documentId = documents.insert(c, document);
             audit.log(c, actor.id(), "INSERT", "dokumenti_prijave", documentId,
                     "Priložen PDF uz prijavu " + document.getPrijavaId() + ", verzija " + document.getVerzija());

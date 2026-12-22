@@ -5,6 +5,7 @@ import javafx.collections.FXCollections;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TitledPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,6 +62,8 @@ class DraftAttachmentsIntegrationTest {
             initialize(saved);
             choose("Zamijeni PDF", one);
             assertEquals(one.toPath(), fx(files::uploads).get(saved));
+            assertTrue(fx(() -> pane.lookupAll(".label").stream().anyMatch(node ->
+                    node instanceof Label label && label.getText().contains("verzija 2 („CIPS.pdf”) ostaje u historiji"))));
             choose("Zamijeni PDF", invalid);
             assertTrue(fx(status::getText).contains("slika.pdf"));
             assertEquals(one.toPath(), fx(files::uploads).get(saved));
@@ -90,12 +94,20 @@ class DraftAttachmentsIntegrationTest {
             requirement.setId(9L);
             requirement.setTipDokumentaId(1);
             requirement.setMaksimalnoBajta(2048L);
-            var document = new DraftDocument(saved, "CIPS.pdf", 1, 1024, "test.pdf", "a".repeat(64), Integrity.MISMATCH);
+            var previous = new DraftDocument.PreviousVersion(1, "Stari.pdf", 512, LocalDateTime.of(2026, 1, 10, 12, 0));
+            var document = new DraftDocument(saved, "CIPS.pdf", 2, 1024, "test.pdf", "a".repeat(64),
+                    Integrity.MISMATCH, List.of(previous));
             files.reset(new ApplicationDraft(null, null, List.of(), List.of(), List.of(requirement),
                     Map.of(1, "Potvrda"), Map.of(saved, document)));
             files.display(1, new ApplicationDraft.Studies(null, null, null, null, null, null), List.of());
             pane.applyCss();
             pane.layout();
+            var history = (TitledPane) pane.lookup(".titled-pane");
+            assertFalse(history.isExpanded());
+            history.setExpanded(true);
+            var entry = (Label) ((VBox) history.getContent()).getChildren().getFirst();
+            assertTrue(entry.getText().contains("Verzija 1  ·  Stari.pdf"));
+            assertTrue(entry.getText().contains("10.01.2026. 13:00"));
             assertTrue(pane.lookupAll(".error").stream().anyMatch(node ->
                     node instanceof Label label && label.getText().contains("izmijenjen")));
             button(pane, "Ukloni").fire();

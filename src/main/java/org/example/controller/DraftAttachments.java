@@ -5,6 +5,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TitledPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -16,6 +17,7 @@ import org.example.model.RequiredDocument;
 import org.example.service.ApplicationDraft;
 import org.example.service.DraftRules;
 import org.example.service.PdfValidation;
+import org.example.util.DateTimes;
 
 import java.io.File;
 import java.nio.file.Path;
@@ -159,7 +161,7 @@ final class DraftAttachments {
         Thread.ofPlatform().daemon().name("pdf-validation").start(task);
     }
 
-    private HBox fileRow(VBox files, Slot slot, RequiredDocument requirement) {
+    private Node fileRow(VBox files, Slot slot, RequiredDocument requirement) {
         DraftDocument saved = draft.documents().get(slot);
         Selection selected = uploads.get(slot);
         boolean removing = removals.contains(slot);
@@ -170,6 +172,10 @@ final class DraftAttachments {
         if (selected != null || removing) {
             details.getChildren().add(label(removing ? "Za uklanjanje"
                     : sizeLabel(selected.size()) + "  ·  Odabrano, još nije sačuvano", "secondary"));
+            if (selected != null && saved != null) {
+                details.getChildren().add(label("Nakon spremanja verzija " + saved.version()
+                        + " („" + saved.name() + "”) ostaje u historiji.", "secondary"));
+            }
         } else {
             String metadata = sizeLabel(saved.sizeBytes()) + "  ·  Verzija " + saved.version();
             details.getChildren().add(label(metadata, "secondary"));
@@ -205,7 +211,18 @@ final class DraftAttachments {
             showFiles(files, slot.first(), requirement);
         });
         actions.getChildren().add(remove);
-        return actions;
+        if (saved == null || saved.history().isEmpty() || removing) {
+            return actions;
+        }
+        VBox versions = new VBox(6);
+        for (var previous : saved.history()) {
+            versions.getChildren().add(label("Verzija " + previous.version() + "  ·  " + previous.name()
+                    + "  ·  " + sizeLabel(previous.sizeBytes()) + "  ·  "
+                    + DateTimes.formatDateTime(previous.createdAt()), "secondary"));
+        }
+        TitledPane history = new TitledPane("Ranije verzije (" + saved.history().size() + ")", versions);
+        history.setExpanded(false);
+        return new VBox(4, actions, history);
     }
 
     private static FileChooser chooser() {

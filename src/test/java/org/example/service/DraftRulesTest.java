@@ -1,6 +1,7 @@
 package org.example.service;
 
 import org.example.model.CiklusStudija;
+import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Slot;
 import org.example.model.HouseholdMember;
 import org.example.model.HouseholdMember.Income;
@@ -26,6 +27,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,6 +43,30 @@ class DraftRulesTest {
     @AfterEach
     void clearSession() {
         Session.clear();
+    }
+
+    @Test
+    void replacementAdvancesOnlyTheMatchingDocumentVersion() {
+        var slot = new Slot(9, 50L, 2);
+        var previous = new DraftDocument(slot, "dokaz.pdf", 3, 100, "a.pdf", "a".repeat(64),
+                DraftDocument.Integrity.UNAVAILABLE);
+        var draft = new ApplicationDraft(null, null, List.of(), List.of(), List.of(), Map.of(), Map.of(slot, previous));
+
+        assertEquals(4, draft.nextDocumentVersion(slot));
+        assertEquals(1, draft.nextDocumentVersion(new Slot(9, 50L, 1)));
+        assertEquals(1, draft.nextDocumentVersion(new Slot(9, 51L, 2)));
+        assertEquals(1, draft.nextDocumentVersion(new Slot(9, null, 2)));
+        assertEquals(1, draft.nextDocumentVersion(new Slot(10, 50L, 2)));
+        assertEquals(3, draft.documents().get(slot).version());
+    }
+
+    @Test
+    void refusesAnotherReplacementAtTheDatabaseVersionLimit() {
+        var slot = new Slot(9, null);
+        var last = new DraftDocument(slot, "dokaz.pdf", 65535, 100, "a.pdf", "a".repeat(64),
+                DraftDocument.Integrity.VERIFIED);
+        var draft = new ApplicationDraft(null, null, List.of(), List.of(), List.of(), Map.of(), Map.of(slot, last));
+        assertThrows(IllegalArgumentException.class, () -> draft.nextDocumentVersion(slot));
     }
 
     @ParameterizedTest

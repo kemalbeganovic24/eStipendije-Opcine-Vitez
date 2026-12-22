@@ -1,12 +1,26 @@
 package org.example.model;
 
-/** Najnovija verzija pojedinog priloga. Putanja je relativna u odnosu na spremište. */
+import java.time.LocalDateTime;
+import java.util.List;
+
+/** Aktivni PDF i podaci o ranijim verzijama istog priloga, od novije prema starijoj. */
 public record DraftDocument(Slot slot, String name, int version, long sizeBytes, String storageKey,
-                            String sha256, Integrity integrity) {
+                            String sha256, Integrity integrity, List<PreviousVersion> history) {
     public enum Integrity { UNCHECKED, VERIFIED, UNAVAILABLE, MISMATCH }
 
+    public record PreviousVersion(int version, String name, long sizeBytes, LocalDateTime createdAt) {}
+
+    public DraftDocument {
+        history = List.copyOf(history);
+    }
+
+    public DraftDocument(Slot slot, String name, int version, long sizeBytes, String storageKey,
+                         String sha256, Integrity integrity) {
+        this(slot, name, version, sizeBytes, storageKey, sha256, integrity, List.of());
+    }
+
     public DraftDocument checked(Integrity result) {
-        return new DraftDocument(slot, name, version, sizeBytes, storageKey, sha256, result);
+        return new DraftDocument(slot, name, version, sizeBytes, storageKey, sha256, result, history);
     }
 
     /** Svaki PDF za isti zahtjev i osobu ima zaseban redni broj i niz verzija. */
