@@ -3,6 +3,8 @@ package org.example.service;
 import org.example.dao.*;
 import org.example.model.AuthUser;
 import org.example.model.Kategorija;
+import org.example.model.RequiredDocument;
+import org.example.model.OdnosiSeNa;
 import org.example.model.PredlozakKategorije;
 import org.example.model.Role;
 import org.example.model.User;
@@ -44,6 +46,16 @@ class KonkursCategoryTest {
                         aktivna BOOLEAN, UNIQUE(konkurs_id, naziv))
                     """);
             sql.execute("""
+                    CREATE TABLE tipovi_dokumenata (id INT AUTO_INCREMENT PRIMARY KEY,
+                        sifra VARCHAR(50) UNIQUE, naziv VARCHAR(255))
+                    """);
+            sql.execute("""
+                    CREATE TABLE zahtjevi_dokumenata (id BIGINT AUTO_INCREMENT PRIMARY KEY, konkurs_id BIGINT,
+                        kategorija_id BIGINT, tip_dokumenta_id INT, obavezan BOOLEAN, godina_od INT, godina_do INT,
+                        ciklus_studija VARCHAR, maksimalno_bajta BIGINT, odnosi_se_na VARCHAR, napomena VARCHAR(255),
+                        aktivan BOOLEAN)
+                    """);
+            sql.execute("""
                     CREATE TABLE audit_log (korisnik_id BIGINT, akcija VARCHAR, entitet VARCHAR,
                         entitet_id BIGINT, opis VARCHAR)
                     """);
@@ -60,6 +72,40 @@ class KonkursCategoryTest {
     void tearDown() throws SQLException {
         Session.clear();
         database.close();
+    }
+
+    @Test
+    void importsEachDocumentMatrixAndReusesTypes() throws SQLException {
+        int[] mandatory = {5, 5, 6, 7, 5, 5, 6};
+        int[] conditional = {0, 0, 0, 0, 2, 2, 5};
+        for (var template : PredlozakKategorije.values()) {
+            long id = service.addCategory(1, new KonkursInputs.Category(template.naziv(), "", "1", "", true));
+            service.applyDocumentTemplate(1, id, template);
+            var rows = service.listRequirements(1).stream().filter(r -> r.getKategorijaId() == id).toList();
+            assertEquals(mandatory[template.ordinal()], rows.stream().filter(RequiredDocument::isObavezan).count());
+            assertEquals(conditional[template.ordinal()], rows.stream().filter(RequiredDocument::isUslovan).count());
+            assertEquals(template == PredlozakKategorije.C ? 1 : 0,
+                    rows.stream().filter(r -> r.getOdnosiSeNa() == OdnosiSeNa.CLAN_DOMACINSTVA).count());
+            assertThrows(IllegalArgumentException.class, () -> service.applyDocumentTemplate(1, id, template));
+        }
+        assertEquals(17, service.listDocumentTypes().size());
+        assertEquals(48, service.listRequirements(1).size());
+    }
+
+    @Test
+    void preservesGeneralRulesAndRejectsWrongCompetition() throws SQLException {
+        long id = service.addCategory(1, new KonkursInputs.Category("Fakultet", "", "2", "", true));
+        int type = new ReferenceDao().insertDocumentType(database, "LICNA_KARTA", "Lična karta");
+        service.addRequirement(1, new KonkursInputs.Requirement(null, type, false, "", "", null, "",
+                OdnosiSeNa.STUDENT, "Ručni unos", true));
+        assertThrows(IllegalArgumentException.class, () -> service.applyDocumentTemplate(1, id + 1, PredlozakKategorije.A));
+        assertThrows(IllegalArgumentException.class, () -> service.applyDocumentTemplate(2, id, PredlozakKategorije.A));
+        service.applyDocumentTemplate(1, id, PredlozakKategorije.A);
+        var rows = service.listRequirements(1);
+        assertEquals(7, rows.size());
+        assertNull(rows.getFirst().getKategorijaId());
+        assertFalse(rows.getFirst().isObavezan());
+        assertEquals("Ručni unos", rows.getFirst().getNapomena());
     }
 
     @Test

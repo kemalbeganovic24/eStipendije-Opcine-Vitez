@@ -97,19 +97,34 @@ class DraftRulesTest {
     }
 
     @Test
-    void incompleteStudiesCanBeSavedButInvalidAverageCannot() {
-        var empty = new Studies("", "", "", null, null, null);
-        assertNull(empty.validated(false).faculty());
-        assertThrows(IllegalArgumentException.class, () -> empty.validated(true));
+    void requiresContactAndStudyFieldsAndLimitsYearToSix() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new ApplicationDraft.Contact(" ", "Adresa", "Vitez", "Vitez", "061").validated());
+        assertThrows(IllegalArgumentException.class, () ->
+                new ApplicationDraft.Contact("Ime", "Adresa", "Vitez", "Vitez", null).validated());
+        assertThrows(IllegalArgumentException.class, studies::validated);
+        assertThrows(IllegalArgumentException.class, () ->
+                new Studies("", "F", "S", CiklusStudija.I, 1, BigDecimal.TEN).validated());
+        assertThrows(IllegalArgumentException.class, () ->
+                new Studies("U", "F", "S", CiklusStudija.I, 7, BigDecimal.TEN).validated());
+        assertEquals(6, new Studies("U", "F", "S", CiklusStudija.I, 6, BigDecimal.TEN).validated().year());
         assertEquals(new BigDecimal("8.90"), DraftRules.decimal(" 8,90 ", "Prosjek"));
         assertThrows(IllegalArgumentException.class, () ->
-                new Studies(null, null, null, null, null, new BigDecimal("10.01")).validated(false));
+                new Studies("U", "F", "S", CiklusStudija.I, 1, new BigDecimal("10.01")).validated());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"-1", "1.000,00", "8,111", "abc", "1e3"})
     void badAmountsAreRejected(String value) {
         assertThrows(IllegalArgumentException.class, () -> DraftRules.decimal(value, "Iznos"));
+    }
+
+    @Test
+    void rejectsMultipleIncomesForTheSameMember() {
+        var pay = new Income(IncomeType.PLATA, null, BigDecimal.TEN);
+        var father = new HouseholdMember(-1, "Otac", Relation.OTAC, 1970, MemberStatus.ZAPOSLEN,
+                false, List.of(pay, pay));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.validateHousehold(List.of(student, father)));
     }
 
     @Test

@@ -56,7 +56,7 @@ public class CompetitionsController {
 
     private record Detail(Konkurs competition, List<Kategorija> categories, List<Kriterij> criteria,
                           List<RequiredDocument> requirements, List<KomisijaClan> committee,
-                          List<AuthUser> appointable, List<String> problems) {
+                          List<AuthUser> appointable, List<TipDokumenta> types, List<String> problems) {
     }
 
     @FXML private VBox screen;
@@ -92,6 +92,10 @@ public class CompetitionsController {
     @FXML private TableView<Kriterij> criteriaTable;
 
     @FXML private Button addRequirementButton;
+    @FXML private Button documentTemplateButton;
+    @FXML private ComboBox<Choice<Long>> requirementFilter;
+    @FXML private Label requirementInfo;
+    private List<RequiredDocument> requirements = List.of();
     @FXML private Button editRequirementButton;
     @FXML private Button deleteRequirementButton;
     @FXML private TableView<RequiredDocument> requirementsTable;
@@ -136,12 +140,8 @@ public class CompetitionsController {
             }
         });
 
-        AccountTask.run(screen, status, () -> new Object[]{service.listScoringSources(),
-                service.listDocumentTypes()}, refs -> {
-            @SuppressWarnings("unchecked") List<IzvorBodovanja> loadedSources = (List<IzvorBodovanja>) refs[0];
-            @SuppressWarnings("unchecked") List<TipDokumenta> loadedTypes = (List<TipDokumenta>) refs[1];
+        AccountTask.run(screen, status, service::listScoringSources, loadedSources -> {
             sources = loadedSources;
-            documentTypes = loadedTypes;
             refreshList(null, null);
         });
     }
@@ -273,10 +273,10 @@ public class CompetitionsController {
         column(criteriaTable, "Aktivan", k -> KonkursLabels.yesNo(k.isAktivan()));
         criteriaTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
-        column(requirementsTable, "Dokument", r -> documentName(r.getTipDokumentaId()));
+        column(requirementsTable, "Dokument", r -> documentName(r.getTipDokumentaId())).setPrefWidth(180);
         column(requirementsTable, "Kategorija", r -> r.getKategorijaId() == null ? "Cijeli konkurs"
                 : categoryNames.getOrDefault(r.getKategorijaId(), ""));
-        column(requirementsTable, "Obavezan", r -> KonkursLabels.yesNo(r.isObavezan()));
+        column(requirementsTable, "Obavezan", r -> r.isUslovan() ? "Uslovno" : KonkursLabels.yesNo(r.isObavezan()));
         column(requirementsTable, "Odnosi se na", r -> KonkursLabels.appliesTo(r.getOdnosiSeNa()));
         column(requirementsTable, "Godine", r -> r.getGodinaOd() == null && r.getGodinaDo() == null ? "Sve"
                 : (r.getGodinaOd() == null ? "1" : r.getGodinaOd()) + "–" + (r.getGodinaDo() == null ? "8"
@@ -284,6 +284,11 @@ public class CompetitionsController {
         column(requirementsTable, "Ciklus", r -> KonkursLabels.cycle(r.getCiklusStudija()));
         column(requirementsTable, "Aktivan", r -> KonkursLabels.yesNo(r.isAktivan()));
         requirementsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        requirementFilter.valueProperty().addListener((obs, old, next) -> filterRequirements());
+        requirementsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, r) ->
+                requirementInfo.setText(r == null ? "" : documentName(r.getTipDokumentaId()) + " · "
+                        + categoryNames.getOrDefault(r.getKategorijaId(), "Cijeli konkurs")
+                        + (r.getNapomena() == null ? "" : "\n" + r.getNapomena())));
 
         column(committeeTable, "Ime i prezime", KomisijaClan::fullName);
         column(committeeTable, "Korisničko ime", KomisijaClan::korisnickoIme);
@@ -318,6 +323,7 @@ public class CompetitionsController {
                 () -> criterionSelection.get() == null
                         || criterionSelection.get().getTipKriterija() != TipKriterija.SKALA, criterionSelection));
         addRequirementButton.disableProperty().bind(structureEditable.not());
+        documentTemplateButton.disableProperty().bind(structureEditable.not().or(Bindings.isEmpty(categoriesTable.getItems())));
         bindToSelection(editRequirementButton, requirementsTable, structureEditable);
         bindToSelection(deleteRequirementButton, requirementsTable, structureEditable);
 
@@ -403,7 +409,7 @@ public class CompetitionsController {
         AccountTask.run(screen, status, () -> {
             Konkurs competition = service.getCompetition(id);
             return new Detail(competition, service.listCategories(id), service.listCriteria(id),
-                    service.listRequirements(id), service.listCommittee(id), service.listAppointableUsers(),
+                    service.listRequirements(id), service.listCommittee(id), service.listAppointableUsers(), service.listDocumentTypes(),
                     competition.getStatus() == StatusKonkursa.NACRT ? service.checkReadyToOpen(id) : List.of());
         }, loaded -> {
             showDetail(loaded);
@@ -454,7 +460,17 @@ public class CompetitionsController {
         quotaSummary.setText("Kvote aktivnih kategorija: " + allocated + " od " + current.getBrojStipendija()
                 + "   ·   Neraspoređeno: " + (current.getBrojStipendija() - allocated));
         criteriaTable.getItems().setAll(loaded.criteria());
-        requirementsTable.getItems().setAll(loaded.requirements());
+        documentTypes = loaded.types();
+        requirements = loaded.requirements();
+        var previous = requirementFilter.getValue();
+        var options = requirementFilter.getItems();
+        options.clear();
+        options.add(new Choice<>("Sve kategorije", null));
+        for (var category : loaded.categories()) {
+            options.add(new Choice<>(category.getNaziv(), category.getId()));
+        }
+        requirementFilter.setValue(options.contains(previous) ? previous : options.getFirst());
+        filterRequirements();
         committeeTable.getItems().setAll(loaded.committee());
 
         Set<Long> activeMembers = new HashSet<>();
@@ -688,10 +704,32 @@ public class CompetitionsController {
 
     // ------------------------------------------------------------------ dokumenti
 
+    private void filterRequirements() {
+        var filter = requirementFilter.getValue();
+        requirementsTable.getSelectionModel().clearSelection();
+        requirementsTable.getItems().setAll(requirements.stream()
+                .filter(r -> filter == null || filter.value() == null || r.getKategorijaId() == null
+                        || filter.value().equals(r.getKategorijaId())).toList());
+    }
+
+    @FXML
+    private void onDocumentTemplate() {
+        long id = current.getId();
+        var form = KonkursForms.documentTemplate(categoriesTable.getItems(), requirementFilter.getValue().value());
+        FormDialog.show(window(), "Dokumenti po kategoriji · 2025/2026", form.node(), 440, form.reader(),
+                input -> service.applyDocumentTemplate(id, input.categoryId(), input.template()),
+                () -> {
+                    long selectedId = form.reader().get().categoryId();
+                    requirementFilter.setValue(new Choice<>(categoryNames.get(selectedId), selectedId));
+                    loadDetail(id, "Dodani su novi zahtjevi iz obrasca. Postojeći zahtjevi su sačuvani.");
+                });
+    }
+
     @FXML
     private void onAddRequirement() {
         long id = current.getId();
-        var form = KonkursForms.requirement(null, categoriesTable.getItems(), documentTypes);
+        var form = KonkursForms.requirement(null, categoriesTable.getItems(), documentTypes,
+                requirementFilter.getValue().value());
         FormDialog.show(window(), "Novi zahtijevani dokument", form.node(), 480, form.reader(),
                 input -> service.addRequirement(id, input), () -> loadDetail(id, "Dokument je dodan."));
     }
@@ -703,7 +741,7 @@ public class CompetitionsController {
             return;
         }
         long id = current.getId();
-        var form = KonkursForms.requirement(selected, categoriesTable.getItems(), documentTypes);
+        var form = KonkursForms.requirement(selected, categoriesTable.getItems(), documentTypes, null);
         FormDialog.show(window(), "Izmjena zahtijevanog dokumenta", form.node(), 480, form.reader(),
                 input -> service.updateRequirement(selected.getId(), input),
                 () -> loadDetail(id, "Dokument je spremljen."));

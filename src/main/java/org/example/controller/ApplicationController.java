@@ -32,8 +32,11 @@ import org.example.service.DraftRules;
 import org.example.util.DateTimes;
 import org.example.util.ThemeManager;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 
 public class ApplicationController {
@@ -67,6 +70,10 @@ public class ApplicationController {
     @FXML private TextField average;
     @FXML private Label minimum;
     @FXML private VBox members;
+    @FXML private Label memberCount;
+    @FXML private Label totalIncome;
+    @FXML private Label averageIncome;
+    @FXML private Label incomeError;
     @FXML private VBox attachments;
     @FXML private Label status;
     @FXML private HBox actions;
@@ -98,7 +105,7 @@ public class ApplicationController {
         scroll.addEventFilter(ActionEvent.ACTION, event -> clearSuccess());
         scroll.addEventFilter(KeyEvent.KEY_TYPED, event -> clearSuccess());
         cycle.getItems().setAll(CiklusStudija.values());
-        year.getItems().setAll(IntStream.rangeClosed(1, 8).boxed().toList());
+        year.getItems().setAll(IntStream.rangeClosed(1, Studies.MAX_YEAR).boxed().toList());
         category.valueProperty().addListener((observable, old, selected) -> {
             show(categoryInfo, selected != null);
             if (selected != null) {
@@ -196,7 +203,8 @@ public class ApplicationController {
         faculty.setText(app.getFakultetSnapshot());
         program.setText(app.getSmjerSnapshot());
         cycle.setValue(app.getCiklusStudijaSnapshot());
-        year.setValue(app.getGodinaStudijaSnapshot());
+        Integer savedYear = app.getGodinaStudijaSnapshot();
+        year.setValue(year.getItems().contains(savedYear) ? savedYear : null);
         average.setText(KonkursLabels.number(app.getProsjekOcjenaSnapshot()).replace('.', ','));
         members.getChildren().clear();
         nextMemberKey = -1;
@@ -245,7 +253,7 @@ public class ApplicationController {
                     categoryId();
                     contact().validated();
                 }
-                case 1 -> studies().validated(true);
+                case 1 -> studies().validated();
                 case 2 -> DraftRules.validateHousehold(household());
                 default -> { return; }
             }
@@ -272,8 +280,31 @@ public class ApplicationController {
     private void addMember(HouseholdMember member) {
         members.getChildren().add(new HouseholdForm(member, () -> {
             members.getChildren().removeIf(node -> ((HouseholdForm) node).key() == member.key());
+            updateIncomeSummary();
             clearMessage();
-        }));
+        }, this::updateIncomeSummary));
+        updateIncomeSummary();
+    }
+
+    private void updateIncomeSummary() {
+        int count = members.getChildren().size();
+        memberCount.setText(Integer.toString(count));
+        try {
+            BigDecimal total = members.getChildren().stream().map(node -> ((HouseholdForm) node).monthlyIncome())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            totalIncome.setText(money(total));
+            averageIncome.setText(count == 0 ? "—" : money(total.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP)));
+            show(incomeError, false);
+        } catch (IllegalArgumentException error) {
+            totalIncome.setText("—");
+            averageIncome.setText("—");
+            incomeError.setText(error.getMessage());
+            show(incomeError, true);
+        }
+    }
+
+    private static String money(BigDecimal value) {
+        return String.format(Locale.GERMANY, "%,.2f KM", value);
     }
 
     private long categoryId() {
@@ -298,10 +329,16 @@ public class ApplicationController {
 
     @FXML
     private void onSave() {
+        int validating = 0;
         try {
             var app = draft.application();
-            Changes input = new Changes(app.getKonkursId(), categoryId(), app.getId(), app.getAzuriranAt(),
-                    draft.student().getAzuriranAt(), contact().validated(), studies().validated(false),
+            long selectedCategory = categoryId();
+            Contact validatedContact = contact().validated();
+            validating = 1;
+            Studies validatedStudies = studies().validated();
+            validating = 2;
+            Changes input = new Changes(app.getKonkursId(), selectedCategory, app.getId(), app.getAzuriranAt(),
+                    draft.student().getAzuriranAt(), validatedContact, validatedStudies,
                     household(), files.uploads(), files.removals());
             DraftRules.validateHousehold(input.members());
             AccountTask.run(screen, status, () -> service.save(actor, input), saved -> {
@@ -309,6 +346,7 @@ public class ApplicationController {
                 AccountTask.success(status, "Nacrt je sačuvan. Prijava još nije podnesena.");
             });
         } catch (IllegalArgumentException error) {
+            if (validating != step) showStep(validating);
             AccountTask.message(status, error.getMessage(), true);
         }
     }

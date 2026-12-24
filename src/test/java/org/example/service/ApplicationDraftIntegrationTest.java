@@ -58,8 +58,7 @@ class ApplicationDraftIntegrationTest {
         assertNull(initial.application().getId());
         assertTrue(initial.members().getFirst().applicant());
         var member = new HouseholdMember(-1, "Demo Roditelj", Relation.MAJKA, 1976, MemberStatus.ZAPOSLEN, false,
-                List.of(new Income(IncomeType.PLATA, null, new BigDecimal("852.50")),
-                        new Income(IncomeType.HONORAR, "Test", new BigDecimal("80.00"))));
+                List.of(new Income(IncomeType.PLATA, null, new BigDecimal("852.50"))));
         var members = List.of(initial.members().getFirst(), member);
         var slot = new Slot(initial.requirements().getFirst().getId(), null);
         var pdf = directory.resolve("dokaz.pdf");
@@ -126,7 +125,7 @@ class ApplicationDraftIntegrationTest {
         var app = draft.application();
         var studies = new Studies("Demo", "Novi fakultet", "Test", CiklusStudija.I, 2, new BigDecimal("9.10"));
         return new Changes(app.getKonkursId(), draft.categories().getFirst().getId(), app.getId(), app.getAzuriranAt(),
-                draft.student().getAzuriranAt(), new Contact(null, "Nova adresa 2", "Vitez", "Vitez", null),
+                draft.student().getAzuriranAt(), new Contact("Test", "Nova adresa 2", "Vitez", "Vitez", "061 123 456"),
                 studies, members, files, removals);
     }
 }

@@ -51,11 +51,11 @@
                             <ColumnConstraints percentWidth="50"/>
                         </columnConstraints>
                         <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
-                            <Label text="Ime roditelja" styleClass="field-label" labelFor="${parent}"/>
+                            <Label text="Ime roditelja *" styleClass="field-label" labelFor="${parent}"/>
                             <TextField fx:id="parent" promptText="Ime roditelja" maxWidth="Infinity"/>
                         </VBox>
                         <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
-                            <Label text="Telefon" styleClass="field-label" labelFor="${phone}"/>
+                            <Label text="Telefon *" styleClass="field-label" labelFor="${phone}"/>
                             <TextField fx:id="phone" promptText="Npr. 061 123 456" maxWidth="Infinity"/>
                         </VBox>
                         <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0" GridPane.columnSpan="2">
@@ -82,7 +82,7 @@
                         <ColumnConstraints percentWidth="50"/>
                     </columnConstraints>
                     <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="0">
-                        <Label text="Univerzitet" styleClass="field-label" labelFor="${university}"/>
+                        <Label text="Univerzitet *" styleClass="field-label" labelFor="${university}"/>
                         <TextField fx:id="university" promptText="Naziv univerziteta" maxWidth="Infinity"/>
                     </VBox>
                     <VBox spacing="4" GridPane.rowIndex="0" GridPane.columnIndex="1">
@@ -90,7 +90,7 @@
                         <TextField fx:id="faculty" promptText="Naziv fakulteta" maxWidth="Infinity"/>
                     </VBox>
                     <VBox spacing="4" GridPane.rowIndex="1" GridPane.columnIndex="0" GridPane.columnSpan="2">
-                        <Label text="Smjer" styleClass="field-label" labelFor="${program}"/>
+                        <Label text="Smjer *" styleClass="field-label" labelFor="${program}"/>
                         <TextField fx:id="program" promptText="Naziv smjera" maxWidth="Infinity"/>
                     </VBox>
                     <VBox spacing="4" GridPane.rowIndex="2" GridPane.columnIndex="0">
@@ -112,20 +112,42 @@
                 <HBox alignment="CENTER_LEFT" spacing="8">
                     <Label text="Članovi domaćinstva" styleClass="title"/>
                     <Region HBox.hgrow="ALWAYS"/>
-                    <Button fx:id="addMember" text="Dodaj člana" onAction="#onAddMember"/>
+                    <Button fx:id="addMember" text="+ Dodaj člana" styleClass="primary" onAction="#onAddMember"/>
                 </HBox>
-                <Label text="Unesite sve članove kućne liste. Za člana bez primanja ostavite listu primanja praznu."
+                <Label text="Za svakog člana unesite najviše jedno primanje. Dokaz u PDF-u priložite u koraku „Dokumenti”. Za člana bez primanja preskočite unos."
                        styleClass="secondary" wrapText="true"/>
                 <VBox fx:id="members" spacing="12"/>
             </VBox>
             <VBox fx:id="documents" spacing="12" visible="false" managed="false">
                 <Label text="Prilozi uz prijavu" styleClass="title"/>
-                <Label text="Možete priložiti više PDF-ova bez lozinke. Dozvoljena veličina piše uz svaki zahtjev. Klikom na „Sačuvaj nacrt” šaljete odabrane PDF-ove u Cloudflare R2."
+                <Label text="Uz svaki dokument odaberite „Dodaj PDF”. Uslovne priloge dostavite samo ako se navedeni uslov odnosi na vas. Odabrane datoteke šaljete klikom na „Sačuvaj nacrt”."
                        styleClass="secondary" wrapText="true"/>
                 <VBox fx:id="attachments" spacing="10"/>
             </VBox>
         </VBox>
     </ScrollPane>
+    <VBox styleClass="income-summary" spacing="6" visible="${family.visible}" managed="${family.visible}">
+        <GridPane hgap="10">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="21"/>
+                <ColumnConstraints percentWidth="39"/>
+                <ColumnConstraints percentWidth="40"/>
+            </columnConstraints>
+            <VBox spacing="4">
+                <Label text="Broj članova" styleClass="secondary"/>
+                <Label fx:id="memberCount" styleClass="income-value"/>
+            </VBox>
+            <VBox spacing="4" GridPane.columnIndex="1">
+                <Label text="Ukupno mjesečno" styleClass="secondary"/>
+                <Label fx:id="totalIncome" styleClass="income-value" wrapText="true"/>
+            </VBox>
+            <VBox spacing="4" GridPane.columnIndex="2">
+                <Label text="Prosjek po članu" styleClass="secondary"/>
+                <Label fx:id="averageIncome" styleClass="income-value" wrapText="true"/>
+            </VBox>
+        </GridPane>
+        <Label fx:id="incomeError" managed="false" visible="false" wrapText="true" styleClass="error"/>
+    </VBox>
     <Label fx:id="status" styleClass="status-message" wrapText="true" maxWidth="Infinity" visible="false" managed="false"/>
     <HBox fx:id="actions" alignment="CENTER_LEFT" spacing="10" visible="false" managed="false">
         <Button fx:id="back" text="Nazad" onAction="#onBack"/>

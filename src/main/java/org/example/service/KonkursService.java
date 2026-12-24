@@ -10,6 +10,8 @@ import org.example.dao.ReferenceDao;
 import org.example.dao.ScaleDao;
 import org.example.dao.UserDao;
 import org.example.model.AuthUser;
+import org.example.model.DokumentObrasca;
+import org.example.model.PredlozakKategorije;
 import org.example.model.IzvorBodovanja;
 import org.example.model.Kategorija;
 import org.example.model.KomisijaClan;
@@ -366,6 +368,48 @@ public class KonkursService {
     }
 
     // ------------------------------------------------------------------ zahtijevani dokumenti
+
+    public void applyDocumentTemplate(long competitionId, long categoryId, PredlozakKategorije template)
+            throws SQLException {
+        SessionUser actor = Authorization.require(Role.ADMIN);
+        if (template == null) {
+            throw new IllegalArgumentException("Odaberite obrazac.");
+        }
+        write(actor, connection -> {
+            lockDraft(connection, competitionId);
+            requireCategoryBelongs(connection, categoryId, competitionId);
+            var existing = documents.findRequirementsByCompetitionId(connection, competitionId);
+            Map<String, Integer> types = new LinkedHashMap<>();
+            for (var type : references.findDocumentTypes(connection)) {
+                types.put(type.sifra(), type.id());
+            }
+            int added = 0;
+            for (var document : DokumentObrasca.zaKategoriju(template)) {
+                Integer typeId = types.get(document.name());
+                if (typeId == null) {
+                    typeId = references.insertDocumentType(connection, document.name(), document.naziv());
+                    audit.log(connection, actor.id(), "INSERT", "tipovi_dokumenata", typeId.longValue(),
+                            "Dodan tip dokumenta " + document.name());
+                }
+                var requirement = document.zahtjev(competitionId, categoryId, typeId);
+                // Sačuvaj ručne postavke, uključujući opće zahtjeve i ograničenja po godinama.
+                boolean configured = existing.stream().anyMatch(r ->
+                        (r.getKategorijaId() == null || r.getKategorijaId() == categoryId)
+                        && r.getTipDokumentaId().equals(requirement.getTipDokumentaId())
+                        && r.getOdnosiSeNa() == requirement.getOdnosiSeNa());
+                if (!configured) {
+                    long id = documents.insertRequirement(connection, requirement);
+                    audit.log(connection, actor.id(), "INSERT", "zahtjevi_dokumenata", id,
+                            "Obrazac " + template + ", kategorija " + categoryId + ", dokument " + document.name());
+                    added++;
+                }
+            }
+            if (added == 0) {
+                throw new IllegalArgumentException("Svi tipovi iz obrasca već su podešeni. Provjerite postojeće zahtjeve.");
+            }
+            return null;
+        });
+    }
 
     public long addRequirement(long competitionId, KonkursInputs.Requirement input) throws SQLException {
         SessionUser actor = Authorization.require(Role.ADMIN);

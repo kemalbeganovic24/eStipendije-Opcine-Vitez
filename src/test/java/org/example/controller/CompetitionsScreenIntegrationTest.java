@@ -154,6 +154,21 @@ class CompetitionsScreenIntegrationTest {
     }
 
     @Test
+    void matchesDocumentsToCategoryAndPreviewsConditionalRequirements() throws Exception {
+        fx(() -> {
+            var a = new Kategorija(1L, "Visok prosjek ocjena", "", 2L, null, true);
+            var c = new Kategorija(1L, PredlozakKategorije.C.naziv(), "", 3L, null, true);
+            a.setId(5L);
+            c.setId(9L);
+            var form = KonkursForms.documentTemplate(List.of(a, c), 9L);
+            assertEquals(new KonkursForms.DocumentTemplate(9L, PredlozakKategorije.C), form.reader().get());
+            var labels = form.node().lookupAll(".label").stream().map(n -> ((Label) n).getText()).toList();
+            assertTrue(labels.contains("Obavezni (6)"));
+            assertTrue(labels.contains("Uslovni (5)"));
+        });
+    }
+
+    @Test
     void addsOnlyNewCategoriesWithEnteredQuotas() throws Exception {
         fx(() -> {
             var existing = new Kategorija(1L, "Deficitarna zanimanja", null, 3L, null, true);
@@ -211,8 +226,47 @@ class CompetitionsScreenIntegrationTest {
                 assertTrue(info.getText().contains("Bez bodovanja"));
                 assertTrue(info.getText().contains("Kvota stipendija: 3"));
                 assertFalse(info.getText().contains("Minimalni prosjek"));
+                checkApplicationSteps(loader);
             }
         });
+    }
+
+    private void checkApplicationSteps(FXMLLoader loader) {
+        var nodes = loader.getNamespace();
+        Button next = (Button) nodes.get("next");
+        next.fire();
+        assertTrue(((Label) nodes.get("status")).getText().contains("Ime roditelja"));
+        ((TextField) nodes.get("parent")).setText("Test");
+        ((TextField) nodes.get("phone")).setText("061 123 456");
+        next.fire();
+        var year = (ComboBox<?>) nodes.get("year");
+        assertEquals(List.of(1, 2, 3, 4, 5, 6), year.getItems());
+        for (var id : List.of("university", "faculty", "program")) {
+            ((TextField) nodes.get(id)).setText("Test");
+        }
+        year.getSelectionModel().selectLast();
+        ((ComboBox<?>) nodes.get("cycle")).getSelectionModel().selectFirst();
+        ((TextField) nodes.get("average")).setText("9,2");
+        next.fire();
+        var family = (Parent) nodes.get("family");
+        assertTrue(family.isVisible());
+        Button addIncome = button(family, "Dodaj primanje");
+        addIncome.fire();
+        assertTrue(addIncome.isDisabled());
+        var amount = (TextField) family.lookup(".details .text-field");
+        amount.setText("1200,55");
+        var total = (Label) nodes.get("totalIncome");
+        var average = (Label) nodes.get("averageIncome");
+        assertEquals("1.200,55 KM", total.getText());
+        ((Button) nodes.get("addMember")).fire();
+        assertEquals("600,28 KM", average.getText());
+        button(family, "Ukloni člana").fire();
+        assertEquals(total.getText(), average.getText());
+        amount.setText("-1");
+        assertTrue(((Label) nodes.get("incomeError")).isVisible());
+        button(family, "Ukloni").fire();
+        assertFalse(addIncome.isDisabled());
+        assertEquals("0,00 KM", total.getText());
     }
 
     private static Button button(Parent root, String text) {

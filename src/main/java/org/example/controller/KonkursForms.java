@@ -12,6 +12,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.example.model.CiklusStudija;
+import org.example.model.DokumentObrasca;
 import org.example.model.IzvorBodovanja;
 import org.example.model.Kategorija;
 import org.example.model.Konkurs;
@@ -276,10 +277,66 @@ final class KonkursForms {
 
     // ------------------------------------------------------------------ zahtijevani dokument
 
+    record DocumentTemplate(long categoryId, PredlozakKategorije template) {}
+
+    static Form<DocumentTemplate> documentTemplate(List<Kategorija> categories, Long selectedId) {
+        var category = combo(categories.stream().map(c -> new Choice<>(c.getNaziv(), c)).toList(), null);
+        category.setPromptText("Odaberite kategoriju");
+        if (categories.size() > 1) {
+            category.setValue(null);
+        }
+        var template = new ComboBox<Choice<PredlozakKategorije>>();
+        template.setMaxWidth(Double.MAX_VALUE);
+        template.setPromptText("Odaberite obrazac");
+        for (var item : PredlozakKategorije.values()) {
+            template.getItems().add(new Choice<>(item.naziv(), item));
+        }
+        VBox preview = new VBox(6);
+        template.valueProperty().addListener((obs, before, after) -> {
+            preview.getChildren().clear();
+            if (after == null) return;
+            var docs = DokumentObrasca.zaKategoriju(after.value());
+            for (boolean mandatory : List.of(true, false)) {
+                var group = docs.stream().filter(d -> d.obavezan() == mandatory).toList();
+                if (group.isEmpty()) continue;
+                Label title = new Label((mandatory ? "Obavezni" : "Uslovni") + " (" + group.size() + ")");
+                title.getStyleClass().add("section-title");
+                preview.getChildren().add(title);
+                for (var doc : group) {
+                    Label label = new Label("• " + doc.naziv());
+                    label.setWrapText(true);
+                    preview.getChildren().add(label);
+                }
+            }
+        });
+        Runnable match = () -> {
+            var selected = value(category);
+            template.setValue(template.getItems().stream()
+                    .filter(t -> selected != null && t.value().postojiU(List.of(selected)))
+                    .findFirst().orElse(null));
+            template.setDisable(selected == null || template.getValue() != null);
+        };
+        category.valueProperty().addListener((obs, old, next) -> match.run());
+        category.getItems().stream().filter(c -> c.value().getId().equals(selectedId))
+                .findFirst().ifPresent(category::setValue);
+        match.run();
+        Label hint = new Label("Dodaju se samo novi zahtjevi. Već podešeni tipovi za kategoriju ili cijeli konkurs ostaju nepromijenjeni, uključujući neaktivne.");
+        hint.setWrapText(true);
+        hint.getStyleClass().add("secondary");
+        VBox form = new VBox(10, field("Kategorija konkursa", category), field("Prijavni obrazac", template),
+                hint, preview);
+        return new Form<>(form, () -> {
+            if (value(category) == null || value(template) == null) {
+                throw new IllegalArgumentException("Odaberite kategoriju i prijavni obrazac.");
+            }
+            return new DocumentTemplate(value(category).getId(), value(template));
+        });
+    }
+
     static Form<KonkursInputs.Requirement> requirement(RequiredDocument existing, List<Kategorija> categories,
-                                                       List<TipDokumenta> documentTypes) {
+                                                       List<TipDokumenta> documentTypes, Long defaultCategory) {
         ComboBox<Choice<Long>> category = combo(categoryChoices(categories),
-                existing == null ? null : existing.getKategorijaId());
+                existing == null ? defaultCategory : existing.getKategorijaId());
         List<Choice<Integer>> typeItems = new ArrayList<>();
         for (TipDokumenta type : documentTypes) {
             typeItems.add(new Choice<>(type.naziv(), type.id()));
@@ -300,8 +357,11 @@ final class KonkursForms {
         }
         ComboBox<Choice<CiklusStudija>> cycle = combo(cycles, existing == null ? null : existing.getCiklusStudija());
 
-        CheckBox mandatory = new CheckBox("Obavezan dokument");
-        mandatory.setSelected(existing == null || existing.isObavezan());
+        ComboBox<String> obligation = new ComboBox<>();
+        obligation.getItems().addAll("Obavezno", "Uslovno", "Opcionalno");
+        obligation.setMaxWidth(Double.MAX_VALUE);
+        obligation.setValue(existing == null || existing.isObavezan() ? "Obavezno"
+                : existing.isUslovan() ? "Uslovno" : "Opcionalno");
         TextField yearFrom = text(existing == null || existing.getGodinaOd() == null ? ""
                 : String.valueOf(existing.getGodinaOd()), "od (1–8)");
         TextField yearTo = text(existing == null || existing.getGodinaDo() == null ? ""
@@ -313,17 +373,27 @@ final class KonkursForms {
                     .stripTrailingZeros().toPlainString();
         }
         TextField maxMb = text(sizeText, "Do " + RequiredDocument.MAX_PDF_MB + " MB");
-        TextField note = text(existing == null ? "" : existing.getNapomena(), "nije obavezno");
+        TextField note = text(existing == null ? "" : text(existing.getNapomena()).replaceFirst("^Uslovno:\\s*", ""),
+                "Za uslovni dokument navedite kada se prilaže");
         CheckBox active = new CheckBox("Aktivan");
         active.setSelected(existing == null || existing.isAktivan());
 
         VBox box = new VBox(10, field("Kategorija", category), field("Tip dokumenta", type),
-                field("Odnosi se na", appliesTo), field("Ciklus studija", cycle), mandatory,
+                field("Odnosi se na", appliesTo), field("Ciklus studija", cycle), field("Obaveznost", obligation),
                 field("Godina studija od", yearFrom), field("Godina studija do", yearTo),
                 field("Najveća veličina (MB)", maxMb), field("Napomena", note), active);
-        return new Form<>(box, () -> new KonkursInputs.Requirement(value(category), value(type),
-                mandatory.isSelected(), yearFrom.getText(), yearTo.getText(), value(cycle), maxMb.getText(),
-                value(appliesTo), note.getText(), active.isSelected()));
+        return new Form<>(box, () -> {
+            String explanation = note.getText().strip();
+            if ("Uslovno".equals(obligation.getValue())) {
+                if (explanation.isEmpty()) {
+                    throw new IllegalArgumentException("U napomeni navedite kada je dokument obavezan.");
+                }
+                explanation = "Uslovno: " + explanation;
+            }
+            return new KonkursInputs.Requirement(value(category), value(type),
+                    "Obavezno".equals(obligation.getValue()), yearFrom.getText(), yearTo.getText(), value(cycle),
+                    maxMb.getText(), value(appliesTo), explanation, active.isSelected());
+        });
     }
 
     // ------------------------------------------------------------------ interval skale

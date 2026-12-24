@@ -6,19 +6,47 @@ import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Slot;
 import org.example.model.HouseholdMember;
 import org.example.model.Kategorija;
+import org.example.model.OdnosiSeNa;
 import org.example.model.RequiredDocument;
 import org.example.model.Student;
+import org.example.model.TipDokumenta;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 public record ApplicationDraft(Student student, Application application, List<Kategorija> categories,
                                List<HouseholdMember> members, List<RequiredDocument> requirements,
-                               Map<Integer, String> documentTypes, Map<Slot, DraftDocument> documents) {
+                               Map<Integer, TipDokumenta> documentTypes, Map<Slot, DraftDocument> documents) {
+
+    /** Isti spisak za prikaz i provjeru priloga pri spremanju nacrta. */
+    public Map<Slot, RequiredDocument> applicable(long categoryId, Studies studies, List<HouseholdMember> household) {
+        var slots = DraftRules.applicable(requirements, categoryId, studies, household);
+        for (var member : household) {
+            if (member.incomes().isEmpty()) continue;
+            var income = member.incomes().getFirst().type();
+            boolean configured = slots.entrySet().stream().anyMatch(entry -> {
+                if (!Objects.equals(entry.getKey().memberKey(), member.key())) return false;
+                var type = documentTypes.get(entry.getValue().getTipDokumentaId());
+                return type != null && ("DOKAZ_PRIMANJA".equals(type.sifra()) || income.proof().sifra().equals(type.sifra()));
+            });
+            if (!configured) {
+                var proof = new RequiredDocument(application.getKonkursId(), categoryId, 0, true, null,
+                        null, null, null, OdnosiSeNa.CLAN_DOMACINSTVA, null, true);
+                proof.setId(0L);
+                slots.put(new Slot(0, member.key(), 1, income), proof);
+            }
+        }
+        return slots;
+    }
+
+    public TipDokumenta typeFor(Slot slot, RequiredDocument requirement) {
+        return slot.incomeType() == null ? documentTypes.get(requirement.getTipDokumentaId()) : slot.incomeType().proof();
+    }
 
     int nextDocumentVersion(Slot slot) {
         DraftDocument previous = documents.get(slot);
@@ -39,28 +67,29 @@ public record ApplicationDraft(Student student, Application application, List<Ka
         }
 
         public Contact validated() {
-            return new Contact(AccountValidation.optional(parent, "Ime roditelja", 100),
+            return new Contact(AccountValidation.required(parent, "Ime roditelja", 100),
                     AccountValidation.required(address, "Adresa", 255),
                     AccountValidation.required(town, "Mjesto", 120),
                     AccountValidation.required(municipality, "Općina", 120),
-                    AccountValidation.optional(phone, "Telefon", 30));
+                    AccountValidation.required(phone, "Telefon", 30));
         }
     }
 
     public record Studies(String university, String faculty, String program, CiklusStudija cycle,
                           Integer year, BigDecimal average) {
-        public Studies validated(boolean complete) {
-            if (year != null && (year < 1 || year > 8)) {
-                throw new IllegalArgumentException("Godina studija mora biti između 1 i 8.");
+        public static final int MAX_YEAR = 6;
+
+        public Studies validated() {
+            String universityName = AccountValidation.required(university, "Univerzitet", 255);
+            String facultyName = AccountValidation.required(faculty, "Fakultet", 255);
+            String studyProgram = AccountValidation.required(program, "Smjer", 255);
+            if (cycle == null) throw new IllegalArgumentException("Odaberite ciklus studija.");
+            if (year == null || year < 1 || year > MAX_YEAR) {
+                throw new IllegalArgumentException("Odaberite godinu studija od 1 do " + MAX_YEAR + ".");
             }
+            if (average == null) throw new IllegalArgumentException("Unesite prosjek ocjena.");
             StudentValidation.average(average);
-            if (complete && (cycle == null || year == null || average == null)) {
-                throw new IllegalArgumentException("Odaberite ciklus i godinu studija te unesite prosjek ocjena.");
-            }
-            return new Studies(AccountValidation.optional(university, "Univerzitet", 255),
-                    complete ? AccountValidation.required(faculty, "Fakultet", 255)
-                            : AccountValidation.optional(faculty, "Fakultet", 255),
-                    AccountValidation.optional(program, "Smjer", 255), cycle, year, average);
+            return new Studies(universityName, facultyName, studyProgram, cycle, year, average);
         }
     }
 

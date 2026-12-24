@@ -90,13 +90,19 @@
                 <Tab text="Dokumenti">
                     <VBox spacing="8">
                         <padding><Insets top="10"/></padding>
-                        <HBox spacing="7">
+                        <FlowPane hgap="7" vgap="7">
+                            <Button fx:id="documentTemplateButton" text="Dodaj iz obrasca" styleClass="primary"
+                                    onAction="#onDocumentTemplate"/>
                             <Button fx:id="addRequirementButton" text="Dodaj" onAction="#onAddRequirement"/>
                             <Button fx:id="editRequirementButton" text="Izmijeni" onAction="#onEditRequirement"/>
                             <Button fx:id="deleteRequirementButton" text="Obriši" styleClass="danger"
                                     onAction="#onDeleteRequirement"/>
-                        </HBox>
-                        <TableView fx:id="requirementsTable" prefHeight="230"/>
+                        </FlowPane>
+                        <ComboBox fx:id="requirementFilter" maxWidth="Infinity" accessibleText="Dokumenti po kategoriji"/>
+                        <TableView fx:id="requirementsTable" prefHeight="230">
+                            <placeholder><Label text="Nema definisanih zahtjeva za dokumente."/></placeholder>
+                        </TableView>
+                        <Label fx:id="requirementInfo" wrapText="true" maxWidth="Infinity" styleClass="secondary"/>
                     </VBox>
                 </Tab>
                 <Tab text="Komisija">
