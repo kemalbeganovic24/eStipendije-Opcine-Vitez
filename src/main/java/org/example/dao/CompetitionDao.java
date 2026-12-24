@@ -26,6 +26,21 @@ public final class CompetitionDao {
         return JdbcQueries.findOne(connection, "SELECT * FROM konkursi WHERE id = ?", CompetitionDao::map, id);
     }
 
+    public List<Konkurs> findAssignedCompetitions(Connection connection, long reviewerId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT k.* FROM konkursi k
+                WHERE EXISTS (
+                    SELECT 1 FROM prijave p
+                    JOIN dodjele_prijava d ON d.prijava_id = p.id
+                    JOIN clanovi_komisije_konkursa c ON c.konkurs_id = p.konkurs_id
+                        AND c.korisnik_id = d.komisija_korisnik_id
+                    WHERE p.konkurs_id = k.id AND d.komisija_korisnik_id = ?
+                        AND d.status <> 'OTKAZANA' AND c.aktivan = TRUE
+                )
+                ORDER BY k.datum_od DESC, k.id
+                """, CompetitionDao::map, reviewerId);
+    }
+
     public List<Konkurs> findAll(Connection connection) throws SQLException {
         return JdbcQueries.findAll(connection, "SELECT * FROM konkursi ORDER BY datum_od DESC, id", CompetitionDao::map);
     }

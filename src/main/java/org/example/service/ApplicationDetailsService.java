@@ -9,7 +9,7 @@ import org.example.dao.HouseholdDao;
 import org.example.dao.UserDao;
 
 import org.example.model.Application;
-import org.example.model.ApplicationDocument;
+import org.example.model.DocumentPreviewEntry;
 import org.example.model.AuthUser;
 import org.example.model.HouseholdMember;
 import org.example.model.Konkurs;
@@ -36,7 +36,7 @@ public class ApplicationDetailsService {
             AuthUser candidateAccount,
             Konkurs competition,
             List<HouseholdMember> household,
-            List<ApplicationDocument> documents
+            List<DocumentPreviewEntry> documents
     ) {
         public ApplicationDetails {
             household = List.copyOf(household);
@@ -59,6 +59,16 @@ public class ApplicationDetailsService {
             );
         }
 
+        return loadDetails(actor, applicationId);
+    }
+
+    public ApplicationDetails getAssignedDetails(SessionUser actor, long applicationId) throws SQLException {
+        Authorization.requireCurrentSession(actor);
+        if (actor.role() != Role.KOMISIJA) throw Authorization.accessDenied();
+        return loadDetails(actor, applicationId);
+    }
+
+    private ApplicationDetails loadDetails(SessionUser actor, long applicationId) throws SQLException {
         if (applicationId <= 0) {
             throw new IllegalArgumentException(
                     "ID prijave mora biti pozitivan."
@@ -69,15 +79,7 @@ public class ApplicationDetailsService {
                 actor,
                 connection -> {
 
-                    if (userDao.lockActiveAccount(
-                            connection,
-                            actor.id(),
-                            Role.ADMIN
-                    ).isEmpty()) {
-                        throw new SecurityException(
-                                "Administratorski račun nije aktivan."
-                        );
-                    }
+                    ApplicationReviewAccess.requireApplication(connection, actor, applicationId);
 
                     Application application = applicationDao
                             .findById(connection, applicationId)
@@ -126,8 +128,8 @@ public class ApplicationDetailsService {
                                     applicationId
                             );
 
-                    List<ApplicationDocument> documents =
-                            documentDao.findByApplicationId(
+                    List<DocumentPreviewEntry> documents =
+                            documentDao.findPreviewEntries(
                                     connection,
                                     applicationId
                             );

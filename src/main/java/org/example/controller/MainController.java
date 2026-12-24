@@ -61,8 +61,10 @@ public class MainController {
         competitionsItem.setVisible(isAdmin);
         competitionsItem.setManaged(isAdmin);
 
-        applicationsListItem.setVisible(isAdmin);
-        applicationsListItem.setManaged(isAdmin);
+        boolean canReview = isAdmin || user.role() == Role.KOMISIJA;
+        applicationsListItem.setVisible(canReview);
+        applicationsListItem.setManaged(canReview);
+        if (user.role() == Role.KOMISIJA) applicationsListItem.setText("Dodijeljene prijave");
 
         boolean isStudent = user.role() == Role.STUDENT;
         candidateItem.setVisible(isStudent);
@@ -103,11 +105,11 @@ public class MainController {
     private void onApplicationsList() {
         SessionUser user = Session.getCurrentUser();
 
-        if (user == null || user.role() != Role.ADMIN) {
+        if (user == null || (user.role() != Role.ADMIN && user.role() != Role.KOMISIJA)) {
             return;
         }
 
-        if (applicationsListPage != null) {
+        if (applicationsListPage != null && user.role() == Role.ADMIN) {
             setPage(applicationsListItem, applicationsListPage);
             return;
         }
@@ -140,7 +142,7 @@ public class MainController {
 
         SessionUser user = Session.getCurrentUser();
 
-        if (user == null || user.role() != Role.ADMIN) {
+        if (user == null || (user.role() != Role.ADMIN && user.role() != Role.KOMISIJA)) {
             return;
         }
 

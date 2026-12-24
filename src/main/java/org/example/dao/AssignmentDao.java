@@ -32,6 +32,19 @@ public final class AssignmentDao {
                 AssignmentDao::map, reviewerId);
     }
 
+    /** Zaključava dodjelu i članstvo dok traje provjera pristupa prijavi. */
+    public boolean lockReviewAccess(Connection connection, long applicationId, long reviewerId) throws SQLException {
+        return JdbcQueries.findOne(connection, """
+                SELECT d.id FROM dodjele_prijava d
+                JOIN prijave p ON p.id = d.prijava_id
+                JOIN clanovi_komisije_konkursa c ON c.konkurs_id = p.konkurs_id
+                    AND c.korisnik_id = d.komisija_korisnik_id
+                WHERE d.prijava_id = ? AND d.komisija_korisnik_id = ?
+                  AND d.status <> 'OTKAZANA' AND c.aktivan = TRUE
+                FOR UPDATE
+                """, row -> row.getLong(1), applicationId, reviewerId).isPresent();
+    }
+
     public boolean updateStatus(Connection connection, long id, long reviewerId, StatusDodjele expectedStatus,
                                 StatusDodjele status, String note) throws SQLException {
         return JdbcQueries.modify(connection, """
