@@ -1,17 +1,19 @@
 package org.example.util;
 
 import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.scene.Scene;
-import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseEvent;
-import javafx.scene.input.ScrollEvent;
 import javafx.util.Duration;
+import org.example.model.SessionUser;
 
 public final class InactivityMonitor {
 
     private static final long THROTTLE_NANOS = 1_000_000_000L;
 
+    private static final SceneActivityTracker ACTIVITY = new SceneActivityTracker(InactivityMonitor::touch);
+
     private static PauseTransition timer;
+    private static SessionUser monitoredSession;
     private static Runnable onTimeout = () -> { };
     private static long lastReset;
 
@@ -22,32 +24,41 @@ public final class InactivityMonitor {
         onTimeout = action == null ? () -> { } : action;
     }
 
+    public static void observeWindows() {
+        ACTIVITY.start();
+    }
+
     public static void attach(Scene scene) {
-        scene.addEventFilter(MouseEvent.MOUSE_MOVED, event -> touch(false));
-        scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> touch(true));
-        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> touch(true));
-        scene.addEventFilter(ScrollEvent.SCROLL, event -> touch(false));
+        ACTIVITY.track(scene);
         touch(true);
     }
 
     private static void touch(boolean force) {
-        if (Session.getCurrentUser() == null) {
+        SessionUser current = Session.getCurrentUser();
+        if (current == null) {
+            monitoredSession = null;
             if (timer != null) {
                 timer.stop();
             }
             return;
         }
         long now = System.nanoTime();
-        if (!force && timer != null && now - lastReset < THROTTLE_NANOS) {
+        if (!force && current == monitoredSession && timer != null && now - lastReset < THROTTLE_NANOS) {
             return;
         }
+        monitoredSession = current;
         lastReset = now;
         if (timer == null) {
             timer = new PauseTransition();
             timer.setOnFinished(event -> {
-                if (Session.getCurrentUser() != null) {
-                    onTimeout.run();
-                }
+                SessionUser expected = monitoredSession;
+                long expectedReset = lastReset;
+                // Odgođena odjava ne smije prekinuti novu ili upravo osvježenu sesiju.
+                Platform.runLater(() -> {
+                    if (Session.isCurrent(expected) && expectedReset == lastReset) {
+                        onTimeout.run();
+                    }
+                });
             });
         }
         timer.setDuration(Duration.minutes(InactivityTimeout.configuredMinutes()));

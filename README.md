@@ -594,3 +594,13 @@ U razvoju. Zadnje ažuriranje: 21.11.2026.
 ## 19. Licenca i vlasništvo
 
 Prava na izvorni kod i uslovi korištenja bit će definisani ugovorom s Općinom Vitez i pravilima studenata.
+
+### Automatska odjava
+
+Korisnički unos u glavnom prozoru, JavaFX formularima, dijalozima i PDF pregledniku osvježava sesiju. Automatska registracija dodatnog prozora ne osvježava sesiju. Zadani rok neaktivnosti je 15 minuta. Za lokalnu provjeru postavite `app.session-timeout-minutes=1` u ignorisanom `application-local.properties`, ponovo pokrenite aplikaciju, koristite formular duže od jedne minute i zatim ostavite aplikaciju bez unosa jednu minutu. Nakon provjere vratite 15 minuta i ponovo pokrenite aplikaciju. Nativni sistemski dijalozi za izbor datoteke nisu JavaFX scene.
+
+JavaFX integracijski test prati unos u zasebnom dijalogu, ponovno otvaranje dijaloga i zamjenu scene; ne zahtijeva bazu:
+
+```powershell
+.\mvnw.cmd "-Dtest=SceneActivityTrackerIntegrationTest" "-Dtest.excluded.groups=" "-Destipendija.test.session.ui=true" test
+```
