@@ -91,6 +91,25 @@ public final class ApplicationDao {
                 "%" + searchText + "%"
         );
     }
+    /** Odvojeno od administratorske liste: samo važeće dodjele prijavljenog člana komisije. */
+    public List<Application> findAssignedFiltered(Connection connection, long reviewerId,
+            Long competitionId, StatusPrijave status, String search) throws SQLException {
+        String searchText = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        return JdbcQueries.findAll(connection, """
+                SELECT p.* FROM prijave p
+                JOIN dodjele_prijava d ON d.prijava_id = p.id
+                JOIN clanovi_komisije_konkursa c ON c.konkurs_id = p.konkurs_id
+                    AND c.korisnik_id = d.komisija_korisnik_id
+                WHERE d.komisija_korisnik_id = ? AND d.status <> 'OTKAZANA' AND c.aktivan = TRUE
+                    AND (? IS NULL OR p.konkurs_id = ?)
+                    AND (? IS NULL OR p.status = ?)
+                    AND (? = '' OR LOWER(COALESCE(p.broj_protokola, '')) LIKE ?)
+                ORDER BY p.id DESC
+                """, ApplicationDao::map, reviewerId, competitionId, competitionId,
+                status == null ? null : status.name(), status == null ? null : status.name(),
+                searchText, "%" + searchText + "%");
+    }
+
     public boolean updateDetails(Connection connection, Application application) throws SQLException {
         return JdbcQueries.modify(connection, """
                 UPDATE prijave SET kategorija_id = ?, fakultet_snapshot = ?, univerzitet_snapshot = ?, smjer_snapshot = ?,

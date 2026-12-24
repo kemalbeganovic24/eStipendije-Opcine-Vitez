@@ -12,6 +12,9 @@ import javafx.scene.layout.VBox;
 
 import org.example.model.*;
 import org.example.service.ApplicationDetailsService;
+import org.example.service.DocumentPreviewService;
+import org.example.service.DocumentPreview;
+import org.example.service.PdfValidation;
 import org.example.util.Session;
 
 import java.time.LocalDateTime;
@@ -52,16 +55,28 @@ public class ApplicationDetailsController {
     @FXML private TableColumn<HouseholdMember, Integer> birthYearColumn;
     @FXML private TableColumn<HouseholdMember, String> memberStatusColumn;
 
-    @FXML private TableView<ApplicationDocument> documentsTable;
-    @FXML private TableColumn<ApplicationDocument, Long> documentIdColumn;
-    @FXML private TableColumn<ApplicationDocument, String> documentStatusColumn;
-    @FXML private TableColumn<ApplicationDocument, String> documentNoteColumn;
+    @FXML private TableView<DocumentPreviewEntry> documentsTable;
+    @FXML private TableColumn<DocumentPreviewEntry, Long> documentIdColumn;
+    @FXML private TableColumn<DocumentPreviewEntry, String> documentTypeColumn;
+    @FXML private TableColumn<DocumentPreviewEntry, String> documentNameColumn;
+    @FXML private TableColumn<DocumentPreviewEntry, String> documentSizeColumn;
+    @FXML private TableColumn<DocumentPreviewEntry, Integer> documentVersionColumn;
+    @FXML private TableColumn<DocumentPreviewEntry, String> documentDateColumn;
+    @FXML private Button previewButton;
+    @FXML private Label previewStatusMessage;
+    @FXML private ProgressIndicator previewProgress;
+    @FXML private TableColumn<DocumentPreviewEntry, String> documentStatusColumn;
+    @FXML private TableColumn<DocumentPreviewEntry, String> documentNoteColumn;
 
     private final ApplicationDetailsService service =
             new ApplicationDetailsService();
 
     private static final DateTimeFormatter DATE_FORMAT =
             DateTimeFormatter.ofPattern("dd.MM.yyyy. HH:mm");
+
+    private final DocumentPreviewService previewService = new DocumentPreviewService();
+
+    private record OpenedPreview(DocumentPreview preview, DocumentPreview.Raster firstPage) {}
 
     private Long applicationId;
     private String protocolNumber;
@@ -71,13 +86,29 @@ public class ApplicationDetailsController {
     private void initialize() {
         SessionUser actor = Session.getCurrentUser();
 
-        if (actor == null || actor.role() != Role.ADMIN) {
+        if (actor == null || (actor.role() != Role.ADMIN && actor.role() != Role.KOMISIJA)) {
             throw new SecurityException(
                     "Nemate pravo pristupa detaljima prijave."
             );
         }
 
         configureTables();
+        previewProgress.visibleProperty().bind(
+                previewStatusMessage.textProperty().isEqualTo("Molimo sačekajte…"));
+        previewProgress.managedProperty().bind(previewProgress.visibleProperty());
+
+        previewProgress.setProgress(-1);
+
+        previewProgress.setStyle(
+                "-fx-opacity: 1; -fx-progress-color: -c-primary;"
+        );
+
+        previewButton.textProperty().bind(
+                javafx.beans.binding.Bindings
+                        .when(previewProgress.visibleProperty())
+                        .then("Učitavanje dokumenta...")
+                        .otherwise("Pregledaj dokument")
+        );
 
         statusMessage.setVisible(false);
         statusMessage.setManaged(false);
@@ -124,31 +155,50 @@ public class ApplicationDetailsController {
                 )
         );
 
-        documentIdColumn.setCellValueFactory(data ->
-                new ReadOnlyObjectWrapper<>(
-                        data.getValue().getId()
-                )
-        );
-
-        documentStatusColumn.setCellValueFactory(data ->
-                new ReadOnlyStringWrapper(
-                        value(data.getValue().getStatus())
-                )
-        );
-
-        documentNoteColumn.setCellValueFactory(data ->
-                new ReadOnlyStringWrapper(
-                        value(data.getValue().getNapomenaKomisije())
-                )
-        );
+        documentIdColumn.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue().id()));
+        documentTypeColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().type())));
+        documentNameColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().name())));
+        documentSizeColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(PdfValidation.sizeLabel(data.getValue().sizeBytes())));
+        documentVersionColumn.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue().version()));
+        documentDateColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(formatDate(data.getValue().uploadedAt())));
+        documentStatusColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().status())));
+        documentNoteColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().note())));
+        previewButton.disableProperty().bind(documentsTable.getSelectionModel().selectedItemProperty().isNull());
+        documentsTable.setRowFactory(table -> {
+            TableRow<DocumentPreviewEntry> row = new TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && event.getButton() == javafx.scene.input.MouseButton.PRIMARY
+                        && !row.isEmpty() && !screen.isDisabled()) {
+                    onPreviewDocument();
+                }
+            });
+            return row;
+        });
 
         householdTable.setColumnResizePolicy(
                 TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN
         );
 
         documentsTable.setColumnResizePolicy(
-                TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN
+                TableView.UNCONSTRAINED_RESIZE_POLICY
         );
+    }
+
+    @FXML
+    private void onPreviewDocument() {
+        DocumentPreviewEntry entry = documentsTable.getSelectionModel().getSelectedItem();
+        if (entry == null || applicationId == null || screen.getScene() == null) return;
+        SessionUser actor = Session.getCurrentUser();
+        long selectedApplication = applicationId;
+        AccountTask.run(screen, previewStatusMessage, () -> {
+            DocumentPreview preview = previewService.open(actor, selectedApplication, entry.id());
+            return new OpenedPreview(preview, preview.render(0, 2.0));
+        }, opened -> {
+            if (screen.getScene() != null && Session.isCurrent(actor)) {
+                DocumentPreviewWindow.show(screen.getScene().getWindow(), actor, entry,
+                        opened.preview(), opened.firstPage(), previewService, selectedApplication);
+            }
+        });
     }
 
     private void loadDetails() {
@@ -158,11 +208,14 @@ public class ApplicationDetailsController {
 
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
+        AccountTask.message(previewStatusMessage, "", false);
 
         AccountTask.run(
                 screen,
                 statusMessage,
-                () -> service.getDetails(actor, selectedId),
+                () -> actor.role() == Role.KOMISIJA
+                        ? service.getAssignedDetails(actor, selectedId)
+                        : service.getDetails(actor, selectedId),
                 this::showDetails
         );
     }

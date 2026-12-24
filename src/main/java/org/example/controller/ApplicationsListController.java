@@ -30,6 +30,7 @@ public class ApplicationsListController {
 
     @FXML private VBox screen;
     @FXML private Label applicationCount;
+    @FXML private Label listTitle;
     @FXML private Label statusMessage;
 
     @FXML private ComboBox<CompetitionChoice> competitionFilter;
@@ -40,6 +41,7 @@ public class ApplicationsListController {
     @FXML private javafx.scene.control.Button detailsButton;
 
     private LongConsumer onOpenDetails;
+    private boolean updatingFilters;
     @FXML private TableColumn<Application, Long> idColumn;
     @FXML private TableColumn<Application, String> protocolColumn;
     @FXML private TableColumn<Application, String> competitionColumn;
@@ -71,12 +73,13 @@ public class ApplicationsListController {
 
         SessionUser actor = Session.getCurrentUser();
 
-        if (actor == null || actor.role() != Role.ADMIN) {
+        if (actor == null || (actor.role() != Role.ADMIN && actor.role() != Role.KOMISIJA)) {
             throw new SecurityException(
                     "Nemate pravo pristupa listi prijava."
             );
         }
 
+        if (actor.role() == Role.KOMISIJA) listTitle.setText("Dodijeljene prijave");
         configureTable();
         configureFilters();
         loadInitialData();
@@ -163,24 +166,28 @@ public class ApplicationsListController {
         competitionFilter.setPromptText("Svi konkursi");
         statusFilter.setPromptText("Svi statusi");
 
-        competitionFilter.setOnAction(event -> loadApplications());
-        statusFilter.setOnAction(event -> loadApplications());
+        competitionFilter.setOnAction(event -> { if (!updatingFilters) loadApplications(); });
+        statusFilter.setOnAction(event -> { if (!updatingFilters) loadApplications(); });
 
         searchField.setOnAction(event -> loadApplications());
     }
 
     private void loadInitialData() {
 
+        SessionUser actor = Session.getCurrentUser();
         AccountTask.run(
                 screen,
                 statusMessage,
-                konkursService::listCompetitions,
+                () -> actor.role() == Role.KOMISIJA
+                        ? applicationService.listAssignedCompetitions(actor)
+                        : konkursService.listCompetitions(),
                 this::populateCompetitions
         );
     }
 
     private void populateCompetitions(List<Konkurs> competitions) {
 
+        updatingFilters = true;
         competitionNames.clear();
 
         competitionFilter.getItems().clear();
@@ -205,6 +212,7 @@ public class ApplicationsListController {
         }
 
         competitionFilter.getSelectionModel().selectFirst();
+        updatingFilters = false;
 
         loadApplications();
     }
@@ -226,12 +234,9 @@ public class ApplicationsListController {
         AccountTask.run(
                 screen,
                 statusMessage,
-                () -> applicationService.findFiltered(
-                        actor,
-                        competitionId,
-                        status,
-                        search
-                ),
+                () -> actor.role() == Role.KOMISIJA
+                        ? applicationService.findAssignedFiltered(actor, competitionId, status, search)
+                        : applicationService.findFiltered(actor, competitionId, status, search),
                 this::populateApplications
         );
     }
@@ -262,9 +267,11 @@ public class ApplicationsListController {
     @FXML
     private void onClearFilters() {
 
+        updatingFilters = true;
         competitionFilter.getSelectionModel().selectFirst();
         statusFilter.getSelectionModel().clearSelection();
         searchField.clear();
+        updatingFilters = false;
 
         loadApplications();
     }

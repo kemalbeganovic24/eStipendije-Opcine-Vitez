@@ -307,23 +307,27 @@
                 </placeholder>
 
                 <columns>
-                    <TableColumn fx:id="documentIdColumn"
-                                 text="ID"
-                                 prefWidth="90"/>
-
-                    <TableColumn fx:id="documentStatusColumn"
-                                 text="Status dokumenta"
-                                 prefWidth="180"/>
-
-                    <TableColumn fx:id="documentNoteColumn"
-                                 text="Napomena"
-                                 prefWidth="310"/>
+                    <TableColumn fx:id="documentIdColumn" text="ID" prefWidth="65"/>
+                    <TableColumn fx:id="documentTypeColumn" text="Vrsta" prefWidth="160"/>
+                    <TableColumn fx:id="documentNameColumn" text="Naziv datoteke" prefWidth="210"/>
+                    <TableColumn fx:id="documentSizeColumn" text="Veličina" prefWidth="85"/>
+                    <TableColumn fx:id="documentVersionColumn" text="Verzija" prefWidth="65"/>
+                    <TableColumn fx:id="documentDateColumn" text="Postavljeno" prefWidth="140"/>
+                    <TableColumn fx:id="documentStatusColumn" text="Status" prefWidth="125"/>
+                    <TableColumn fx:id="documentNoteColumn" text="Napomena" prefWidth="150"/>
                 </columns>
             </TableView>
 
-            <Label text="Pregled PDF dokumenata i slika bit će dostupan kroz VES-50."
-                   wrapText="true"
-                   styleClass="secondary"/>
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <Label text="Odaberite dokument ili dvaput kliknite na red."
+                       wrapText="true" styleClass="secondary" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                <ProgressIndicator fx:id="previewProgress" prefWidth="22" prefHeight="22"
+                                   maxWidth="22" maxHeight="22" visible="false" managed="false"/>
+                <Button fx:id="previewButton" text="Pregledaj dokument"
+                        onAction="#onPreviewDocument" styleClass="primary"/>
+            </HBox>
+            <Label fx:id="previewStatusMessage" styleClass="status-message" wrapText="true"
+                   maxWidth="Infinity" visible="false" managed="false"/>
         </VBox>
 
         <!-- NAPOMENA -->

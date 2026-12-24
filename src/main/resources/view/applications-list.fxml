@@ -18,7 +18,7 @@
 
         <!-- Naslov i osvjezavanje -->
         <HBox alignment="CENTER_LEFT" spacing="10">
-            <Label text="Lista prijava"
+            <Label fx:id="listTitle" text="Lista prijava"
                    styleClass="page-title"/>
 
             <Label fx:id="applicationCount"

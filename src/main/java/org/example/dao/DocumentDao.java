@@ -3,6 +3,7 @@ package org.example.dao;
 import org.example.model.ApplicationDocument;
 import org.example.model.CiklusStudija;
 import org.example.model.DraftDocument;
+import org.example.model.DocumentPreviewEntry;
 import org.example.model.OdnosiSeNa;
 import org.example.model.RequiredDocument;
 import org.example.model.StatusDokumenta;
@@ -110,6 +111,23 @@ public final class DocumentDao {
             return new DraftDocument(latest.slot(), latest.name(), latest.version(), latest.size(), latest.key(),
                     latest.hash(), DraftDocument.Integrity.UNCHECKED, history);
         }).toList();
+    }
+
+    public List<DocumentPreviewEntry> findPreviewEntries(Connection connection, long applicationId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT d.id, t.naziv AS tip, f.originalni_naziv, f.velicina_bajta,
+                       d.verzija, f.postavljeno_at, d.status, d.napomena_komisije
+                FROM dokumenti_prijave d
+                JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
+                JOIN zahtjevi_dokumenata z ON z.id = d.zahtjev_dokumenta_id
+                JOIN tipovi_dokumenata t ON t.id = z.tip_dokumenta_id
+                WHERE d.prijava_id = ?
+                ORDER BY d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.redni_broj, d.verzija DESC
+                """, row -> new DocumentPreviewEntry(row.getLong("id"), row.getString("tip"),
+                row.getString("originalni_naziv"), row.getLong("velicina_bajta"), row.getInt("verzija"),
+                row.getObject("postavljeno_at", LocalDateTime.class),
+                JdbcQueries.readEnum(row, "status", StatusDokumenta.class),
+                row.getString("napomena_komisije")), applicationId);
     }
 
     public List<ApplicationDocument> findByApplicationId(Connection connection, long applicationId) throws SQLException {
