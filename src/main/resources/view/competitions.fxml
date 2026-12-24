@@ -16,6 +16,22 @@
         </HBox>
         <Label fx:id="status" styleClass="status-message" wrapText="true" maxWidth="Infinity"
                visible="false" managed="false"/>
+        <HBox alignment="BOTTOM_LEFT" spacing="10">
+            <VBox spacing="4" HBox.hgrow="ALWAYS">
+                <Label text="Pretraga" styleClass="field-label"/>
+                <TextField fx:id="searchField" promptText="Naziv ili godina"
+                           accessibleText="Pretraga po nazivu ili akademskoj godini"/>
+            </VBox>
+            <VBox spacing="4">
+                <Label text="Status" styleClass="field-label"/>
+                <ComboBox fx:id="statusFilter" prefWidth="130" accessibleText="Status konkursa"/>
+            </VBox>
+            <VBox spacing="4">
+                <Label text="Akademska godina" styleClass="field-label"/>
+                <ComboBox fx:id="yearFilter" prefWidth="140" accessibleText="Akademska godina"/>
+            </VBox>
+            <Button text="Očisti filtere" minWidth="-Infinity" onAction="#onClearFilters"/>
+        </HBox>
         <HBox alignment="CENTER_LEFT" spacing="7">
             <Button fx:id="editCompetitionButton" text="Uredi osnovne podatke" onAction="#onEditCompetition"/>
             <Button fx:id="deleteCompetitionButton" text="Obriši nacrt" styleClass="danger"
@@ -23,7 +39,11 @@
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="Osvježi" styleClass="quiet" onAction="#onRefresh"/>
         </HBox>
-        <TableView fx:id="competitionsTable" prefHeight="190" minHeight="120"/>
+        <TableView fx:id="competitionsTable" prefHeight="220" minHeight="120">
+            <placeholder>
+                <Label fx:id="emptyList" styleClass="secondary" text="Nema konkursa."/>
+            </placeholder>
+        </TableView>
 
         <VBox fx:id="detail" styleClass="card" spacing="10" visible="false" managed="false">
             <HBox alignment="CENTER_LEFT" spacing="10">

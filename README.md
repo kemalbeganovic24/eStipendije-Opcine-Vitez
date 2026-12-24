@@ -47,6 +47,7 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - Promjena lozinke, zaključavanje računa nakon više neuspjelih pokušaja
 
 ### Konkursi
+- Administrator na ekranu **Konkursi** može pretraživati naziv ili akademsku godinu i kombinovati filtere statusa i godine. Rezultati se mijenjaju tokom unosa. **Osvježi** ponovo učitava podatke uz zadržavanje dostupnih filtera, a **Očisti filtere** vraća sve konkurse.
 - Kreiranje i uređivanje konkursa, kategorija, rokova (datum i sat isteka roka)
 - Definisanje kriterija bodovanja i obaveznih dokumenata
 - Statusi konkursa: nacrt, otvoren, zatvoren, objavljen, arhiviran
@@ -367,6 +368,8 @@ testove u zasebnom koraku `Run JUnit tests`; neuspješan test zaustavlja build. 
 pada ako Surefire ne pronađe nijedan test.
 
 Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
+
+JavaFX test liste konkursa (VES-35) koristi probne podatke i ne pristupa bazi. Pokreće se naredbom `.\mvnw.cmd "-Dtest=CompetitionsScreenIntegrationTest" "-Dtest.excluded.groups=" test`.
 
 Za integracioni test uploada zamijenite `naziv-testnog-bucketa` nazivom zasebnog R2 bucketa.
 U lokalnom `application-local.properties` podesite `r2.endpoint`, `r2.access-key` i `r2.secret-key`

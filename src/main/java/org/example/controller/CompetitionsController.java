@@ -3,6 +3,10 @@ package org.example.controller;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -13,9 +17,12 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
+import org.example.controller.KonkursForms.Choice;
 import org.example.model.AuthUser;
 import org.example.model.IzvorBodovanja;
 import org.example.model.Kategorija;
@@ -34,6 +41,7 @@ import org.example.util.DateTimes;
 import org.example.util.Session;
 import org.example.util.ThemeManager;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -52,6 +60,10 @@ public class CompetitionsController {
     @FXML private VBox screen;
     @FXML private Label competitionCount;
     @FXML private Label status;
+    @FXML private TextField searchField;
+    @FXML private ComboBox<Choice<StatusKonkursa>> statusFilter;
+    @FXML private ComboBox<Choice<String>> yearFilter;
+    @FXML private Label emptyList;
     @FXML private Button editCompetitionButton;
     @FXML private Button deleteCompetitionButton;
     @FXML private TableView<Konkurs> competitionsTable;
@@ -85,6 +97,8 @@ public class CompetitionsController {
     @FXML private TableView<KomisijaClan> committeeTable;
 
     private final KonkursService service = new KonkursService();
+    private final ObservableList<Konkurs> allCompetitions = FXCollections.observableArrayList();
+    private final FilteredList<Konkurs> filteredCompetitions = new FilteredList<>(allCompetitions);
     private final SimpleBooleanProperty structureEditable = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty committeeEditable = new SimpleBooleanProperty(false);
 
@@ -101,6 +115,7 @@ public class CompetitionsController {
             throw new SecurityException("Nemate pravo na ovu radnju.");
         }
         setOpen(detail, false);
+        configureFilters();
         buildTables();
         bindButtons();
 
@@ -126,15 +141,89 @@ public class CompetitionsController {
         });
     }
 
+    // ------------------------------------------------------------------ pretraga i filteri
+
+    private void configureFilters() {
+        SortedList<Konkurs> sorted = new SortedList<>(filteredCompetitions);
+        sorted.comparatorProperty().bind(competitionsTable.comparatorProperty());
+        competitionsTable.setItems(sorted);
+
+        statusFilter.getItems().add(new Choice<>("Svi statusi", null));
+        for (StatusKonkursa state : StatusKonkursa.values()) {
+            statusFilter.getItems().add(new Choice<>(KonkursLabels.status(state), state));
+        }
+        statusFilter.getSelectionModel().selectFirst();
+        yearFilter.getItems().add(new Choice<>("Sve godine", null));
+        yearFilter.getSelectionModel().selectFirst();
+
+        searchField.textProperty().addListener((obs, before, after) -> applyFilters());
+        statusFilter.valueProperty().addListener((obs, before, after) -> applyFilters());
+        yearFilter.valueProperty().addListener((obs, before, after) -> applyFilters());
+    }
+
+    private void updateYears(List<Konkurs> competitions) {
+        Choice<String> previous = yearFilter.getValue();
+        var years = yearFilter.getItems();
+        years.clear();
+        years.add(new Choice<>("Sve godine", null));
+        competitions.stream().map(Konkurs::getAkademskaGodina)
+                .filter(year -> year != null && !year.isBlank())
+                .distinct().sorted(Comparator.reverseOrder())
+                .forEach(year -> years.add(new Choice<>(year, year)));
+        yearFilter.setValue(years.contains(previous) ? previous : years.getFirst());
+    }
+
+    private void applyFilters() {
+        if (updatingList) {
+            return;
+        }
+        Konkurs selected = competitionsTable.getSelectionModel().getSelectedItem();
+        updateRows(selected == null ? null : selected.getId(), this::filterRows);
+    }
+
+    private void filterRows() {
+        filteredCompetitions.setPredicate(new KonkursFilter(searchField.getText(),
+                statusFilter.getValue().value(), yearFilter.getValue().value()));
+    }
+
+    @FXML
+    private void onClearFilters() {
+        searchField.clear();
+        statusFilter.getSelectionModel().selectFirst();
+        yearFilter.getSelectionModel().selectFirst();
+        searchField.requestFocus();
+    }
+
     // ------------------------------------------------------------------ tabele i dugmad
 
+    private static <T> void nameColumn(TableView<T> table, Function<T, String> name, double width) {
+        var nameColumn = column(table, "Naziv", name);
+        nameColumn.setPrefWidth(width);
+        nameColumn.setCellFactory(col -> new TableCell<>() {
+            private final Tooltip tooltip = new Tooltip();
+
+            @Override
+            protected void updateItem(String name, boolean empty) {
+                super.updateItem(name, empty);
+                setText(empty ? null : name);
+                tooltip.setText(name);
+                setTooltip(empty ? null : tooltip);
+            }
+        });
+    }
+
     private void buildTables() {
-        column(competitionsTable, "Naziv", Konkurs::getNaziv);
-        column(competitionsTable, "Akademska godina", Konkurs::getAkademskaGodina);
-        column(competitionsTable, "Prijave od", c -> DateTimes.formatDate(c.getDatumOd()));
-        column(competitionsTable, "Prijave do", c -> DateTimes.formatDate(c.getDatumDo()));
+        nameColumn(competitionsTable, Konkurs::getNaziv, 240);
+        var yearColumn = column(competitionsTable, "Akademska godina", Konkurs::getAkademskaGodina);
+        yearColumn.setPrefWidth(140);
+        yearColumn.setMinWidth(98);
+        yearColumn.textProperty().bind(Bindings.when(yearColumn.widthProperty().lessThan(145))
+                .then("Godina").otherwise("Akademska godina"));
+        column(competitionsTable, "Prijave od", c -> DateTimes.formatDate(c.getDatumOd())).setMinWidth(103);
+        column(competitionsTable, "Prijave do", c -> DateTimes.formatDate(c.getDatumDo())).setMinWidth(103);
         TableColumn<Konkurs, String> statusColumn = column(competitionsTable, "Status",
                 c -> KonkursLabels.status(c.getStatus()));
+        statusColumn.setMinWidth(110);
         statusColumn.setCellFactory(col -> new TableCell<>() {
             private final Label badge = new Label();
 
@@ -261,30 +350,40 @@ public class CompetitionsController {
         refreshList(current == null ? null : current.getId(), null);
     }
 
-    /** Osvježava listu konkursa i, ako je zadan, ponovo bira konkurs s tim id-jem. */
-    private void refreshList(Long keepId, String message) {
-        AccountTask.run(screen, status, service::listCompetitions, competitions -> {
-            updatingList = true;
-            try {
-                competitionsTable.getItems().setAll(competitions);
-                if (keepId != null) {
-                    for (Konkurs competition : competitions) {
-                        if (competition.getId().equals(keepId)) {
-                            competitionsTable.getSelectionModel().select(competition);
-                        }
-                    }
-                }
-            } finally {
-                updatingList = false;
+    /** Promjena redova ne smije otvoriti detalje susjednog konkursa umjesto odabranog. */
+    private void updateRows(Long keepId, Runnable change) {
+        updatingList = true;
+        try {
+            var selection = competitionsTable.getSelectionModel();
+            selection.clearSelection();
+            change.run();
+            if (keepId != null) {
+                competitionsTable.getItems().stream()
+                        .filter(competition -> keepId.equals(competition.getId()))
+                        .findFirst().ifPresent(selection::select);
             }
-            if (keepId != null && competitionsTable.getSelectionModel().getSelectedItem() != null) {
-                loadDetail(keepId, message);
-            } else {
+            if (selection.isEmpty()) {
                 current = null;
                 setOpen(detail, false);
-                if (message != null) {
-                    AccountTask.success(status, message);
-                }
+            }
+        } finally {
+            updatingList = false;
+        }
+    }
+
+    private void refreshList(Long keepId, String message) {
+        AccountTask.run(screen, status, service::listCompetitions, competitions -> {
+            updateRows(keepId, () -> {
+                updateYears(competitions);
+                filterRows();
+                allCompetitions.setAll(competitions);
+                emptyList.setText(competitions.isEmpty() ? "Nema konkursa."
+                        : "Nema konkursa koji odgovaraju pretrazi i filterima.");
+            });
+            if (keepId != null && !competitionsTable.getSelectionModel().isEmpty()) {
+                loadDetail(keepId, message);
+            } else if (message != null) {
+                AccountTask.success(status, message);
             }
         });
     }
