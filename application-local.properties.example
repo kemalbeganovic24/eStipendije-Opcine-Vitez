@@ -16,3 +16,6 @@ r2.secret-key=
 # Opcioni direktorij za lokalne PDF kopije. Zadano: ~/.estipendija/documents
 # Na Windowsu koristi / u putanji. Ne spremati dokumente u repozitorij.
 # app.documents.dir=D:/eStipendija/dokumenti
+
+# Automatska odjava nakon neaktivnosti (zadano 15 minuta).
+# app.session-timeout-minutes=15
