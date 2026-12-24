@@ -1,6 +1,9 @@
 
 package org.example.controller;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -9,10 +12,12 @@ import javafx.scene.control.*;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.VBox;
+import javafx.scene.layout.HBox;
 
 import org.example.model.*;
 import org.example.service.ApplicationDetailsService;
 import org.example.service.DocumentPreviewService;
+import org.example.service.DocumentReviewService;
 import org.example.service.DocumentPreview;
 import org.example.service.PdfValidation;
 import org.example.util.Session;
@@ -63,6 +68,12 @@ public class ApplicationDetailsController {
     @FXML private TableColumn<DocumentPreviewEntry, Integer> documentVersionColumn;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentDateColumn;
     @FXML private Button previewButton;
+    @FXML private HBox reviewActions;
+    @FXML private Button approveDocumentButton;
+    @FXML private Button rejectDocumentButton;
+    @FXML private Label reviewHint;
+    @FXML private Label selectedReviewInfo;
+    @FXML private Label reviewStatusMessage;
     @FXML private Label previewStatusMessage;
     @FXML private ProgressIndicator previewProgress;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentStatusColumn;
@@ -75,6 +86,8 @@ public class ApplicationDetailsController {
             DateTimeFormatter.ofPattern("dd.MM.yyyy. HH:mm");
 
     private final DocumentPreviewService previewService = new DocumentPreviewService();
+    private final DocumentReviewService reviewService = new DocumentReviewService();
+    private final BooleanProperty canReviewDocuments = new SimpleBooleanProperty(false);
 
     private record OpenedPreview(DocumentPreview preview, DocumentPreview.Raster firstPage) {}
 
@@ -93,6 +106,17 @@ public class ApplicationDetailsController {
         }
 
         configureTables();
+        reviewActions.setVisible(actor.role() == Role.KOMISIJA);
+        reviewActions.setManaged(reviewActions.isVisible());
+        var selected = documentsTable.getSelectionModel().selectedItemProperty();
+        var decisionDisabled = Bindings.createBooleanBinding(
+                () -> !canReviewDocuments.get() || !isPendingLatest(selected.get()),
+                canReviewDocuments, selected);
+        approveDocumentButton.disableProperty().bind(decisionDisabled);
+        rejectDocumentButton.disableProperty().bind(decisionDisabled);
+        selected.addListener((obs, old, entry) -> updateReviewInfo());
+        canReviewDocuments.addListener((obs, old, allowed) -> updateReviewInfo());
+        updateReviewInfo();
         previewProgress.visibleProperty().bind(
                 previewStatusMessage.textProperty().isEqualTo("Molimo sačekajte…"));
         previewProgress.managedProperty().bind(previewProgress.visibleProperty());
@@ -161,7 +185,24 @@ public class ApplicationDetailsController {
         documentSizeColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(PdfValidation.sizeLabel(data.getValue().sizeBytes())));
         documentVersionColumn.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue().version()));
         documentDateColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(formatDate(data.getValue().uploadedAt())));
-        documentStatusColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().status())));
+        documentStatusColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(reviewStatusLabel(data.getValue().status())));
+        documentStatusColumn.setCellFactory(column -> new TableCell<>() {
+            @Override protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(null);
+                setGraphic(null);
+                if (empty || item == null) return;
+                Label badge = new Label(item);
+                badge.getStyleClass().add("badge");
+                if ("Odobren".equals(item)) badge.getStyleClass().add("active");
+                else if ("Odbijen".equals(item)) {
+                    badge.setStyle("-fx-background-color: -c-danger-bg; -fx-text-fill: -c-danger;");
+                } else if ("Dopuna tražena".equals(item)) {
+                    badge.setStyle("-fx-background-color: -c-subtle; -fx-text-fill: -c-text;");
+                }
+                setGraphic(badge);
+            }
+        });
         documentNoteColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().note())));
         previewButton.disableProperty().bind(documentsTable.getSelectionModel().selectedItemProperty().isNull());
         documentsTable.setRowFactory(table -> {
@@ -201,6 +242,92 @@ public class ApplicationDetailsController {
         });
     }
 
+    private static boolean isPendingLatest(DocumentPreviewEntry entry) {
+        return entry != null && entry.latest() && entry.status() == StatusDokumenta.NA_CEKANJU;
+    }
+
+    private static String reviewStatusLabel(StatusDokumenta status) {
+        if (status == null) return "Nije navedeno";
+        return switch (status) {
+            case NA_CEKANJU -> "Na čekanju";
+            case ODOBREN -> "Odobren";
+            case ODBIJEN -> "Odbijen";
+            case DOPUNA_TRAZENA -> "Dopuna tražena";
+        };
+    }
+
+    private void updateReviewInfo() {
+        DocumentPreviewEntry entry = documentsTable.getSelectionModel().getSelectedItem();
+        selectedReviewInfo.setVisible(entry != null);
+        selectedReviewInfo.setManaged(entry != null);
+        if (entry == null) {
+            selectedReviewInfo.setText("");
+            reviewHint.setText("Odaberite dokument za provjeru.");
+        } else {
+            String details = reviewStatusLabel(entry.status()) + " · "
+                    + (entry.latest() ? "Zadnja verzija" : "Prethodna verzija");
+            if (entry.reviewedAt() != null) details += " · Pregledano " + formatDate(entry.reviewedAt());
+            if (entry.reviewedBy() != null) details += " · ID člana komisije: " + entry.reviewedBy();
+            if (entry.note() != null && !entry.note().isBlank()) details += "\nNapomena: " + entry.note();
+            selectedReviewInfo.setText(details);
+            if (!canReviewDocuments.get()) {
+                reviewHint.setText("Odluka nije dostupna u trenutnoj fazi prijave ili dodjele.");
+            } else if (!entry.latest()) {
+                reviewHint.setText("O prethodnoj verziji nije moguće odlučiti.");
+            } else if (entry.status() != StatusDokumenta.NA_CEKANJU) {
+                reviewHint.setText("Odluka je već donesena.");
+            } else {
+                reviewHint.setText("Pregledajte dokument prije donošenja odluke.");
+            }
+        }
+    }
+
+    @FXML private void onApproveDocument() {
+        showReviewDialog(StatusDokumenta.ODOBREN);
+    }
+
+    @FXML private void onRejectDocument() {
+        showReviewDialog(StatusDokumenta.ODBIJEN);
+    }
+
+    private void showReviewDialog(StatusDokumenta decision) {
+        SessionUser actor = Session.getCurrentUser();
+        DocumentPreviewEntry entry = documentsTable.getSelectionModel().getSelectedItem();
+        if (actor == null || actor.role() != Role.KOMISIJA || !canReviewDocuments.get()
+                || !isPendingLatest(entry) || applicationId == null || screen.getScene() == null) return;
+        long appId = applicationId;
+        boolean rejection = decision == StatusDokumenta.ODBIJEN;
+        Label name = new Label(entry.name() + " · Verzija " + entry.version());
+        name.getStyleClass().add("title");
+        name.setWrapText(true);
+        Label warning = new Label("Nakon spremanja odluka se ne može promijeniti za ovu verziju dokumenta.");
+        warning.setWrapText(true);
+        warning.getStyleClass().add("secondary");
+        Label noteLabel = new Label(rejection ? "Razlog odbijanja (obavezno)" : "Napomena (opcionalno)");
+        TextArea note = new TextArea();
+        note.setPromptText(rejection ? "Navedite konkretan razlog odbijanja..." : "Unesite napomenu ako je potrebna...");
+        note.setWrapText(true);
+        note.setPrefRowCount(4);
+        Label count = new Label("0 / " + DocumentReviewService.MAX_NOTE_LENGTH);
+        count.getStyleClass().add("secondary");
+        note.textProperty().addListener((obs, old, text) ->
+                count.setText(text.length() + " / " + DocumentReviewService.MAX_NOTE_LENGTH));
+        VBox form = new VBox(10, name, warning, noteLabel, note, count);
+        AccountTask.message(reviewStatusMessage, "", false);
+        FormDialog.show(screen.getScene().getWindow(),
+                rejection ? "Odbijanje dokumenta" : "Odobravanje dokumenta", form, 0,
+                () -> DocumentReviewService.validateNote(decision, note.getText()),
+                input -> reviewService.review(actor, appId, entry.id(), decision, input),
+                () -> {
+                    if (screen.getScene() != null && Session.isCurrent(actor)) {
+                        AccountTask.success(reviewStatusMessage, rejection
+                                ? "Dokument je odbijen. Razlog je sačuvan."
+                                : "Dokument je odobren.");
+                        loadDetails();
+                    }
+                });
+    }
+
     private void loadDetails() {
         if (applicationId == null) {
             return;
@@ -208,6 +335,7 @@ public class ApplicationDetailsController {
 
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
+        canReviewDocuments.set(false);
         AccountTask.message(previewStatusMessage, "", false);
 
         AccountTask.run(
@@ -309,6 +437,9 @@ public class ApplicationDetailsController {
         documentsTable.setItems(
                 FXCollections.observableArrayList(details.documents())
         );
+
+        canReviewDocuments.set(details.canReviewDocuments());
+        updateReviewInfo();
 
         int householdCount = details.household().size();
         int documentCount = details.documents().size();

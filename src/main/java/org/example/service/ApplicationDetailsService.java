@@ -2,6 +2,7 @@
 package org.example.service;
 
 import org.example.dao.ApplicationDao;
+import org.example.dao.AssignmentDao;
 import org.example.dao.CandidateDao;
 import org.example.dao.CompetitionDao;
 import org.example.dao.DocumentDao;
@@ -24,6 +25,7 @@ import java.util.Objects;
 public class ApplicationDetailsService {
 
     private final ApplicationDao applicationDao = new ApplicationDao();
+    private final AssignmentDao assignmentDao = new AssignmentDao();
     private final CandidateDao candidateDao = new CandidateDao();
     private final CompetitionDao competitionDao = new CompetitionDao();
     private final HouseholdDao householdDao = new HouseholdDao();
@@ -36,7 +38,8 @@ public class ApplicationDetailsService {
             AuthUser candidateAccount,
             Konkurs competition,
             List<HouseholdMember> household,
-            List<DocumentPreviewEntry> documents
+            List<DocumentPreviewEntry> documents,
+            boolean canReviewDocuments
     ) {
         public ApplicationDetails {
             household = List.copyOf(household);
@@ -134,13 +137,17 @@ public class ApplicationDetailsService {
                                     applicationId
                             );
 
+                    boolean canReviewDocuments = actor.role() == Role.KOMISIJA
+                            && assignmentDao.lockDecisionAccess(connection, applicationId, actor.id());
+
                     return new ApplicationDetails(
                             application,
                             student,
                             candidateAccount,
                             competition,
                             household,
-                            documents
+                            documents,
+                            canReviewDocuments
                     );
                 }
         );

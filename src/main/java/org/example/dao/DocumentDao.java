@@ -116,7 +116,15 @@ public final class DocumentDao {
     public List<DocumentPreviewEntry> findPreviewEntries(Connection connection, long applicationId) throws SQLException {
         return JdbcQueries.findAll(connection, """
                 SELECT d.id, t.naziv AS tip, f.originalni_naziv, f.velicina_bajta,
-                       d.verzija, f.postavljeno_at, d.status, d.napomena_komisije
+                       d.verzija, f.postavljeno_at, d.status, d.napomena_komisije,
+                       d.pregledao_korisnik_id, d.pregledano_at,
+                       NOT EXISTS (
+                           SELECT 1 FROM dokumenti_prijave noviji
+                           WHERE noviji.prijava_id = d.prijava_id
+                             AND noviji.zahtjev_dokumenta_id = d.zahtjev_dokumenta_id
+                             AND noviji.subjekt_kljuc = d.subjekt_kljuc
+                             AND noviji.redni_broj = d.redni_broj AND noviji.verzija > d.verzija
+                       ) AS zadnja_verzija
                 FROM dokumenti_prijave d
                 JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
                 JOIN zahtjevi_dokumenata z ON z.id = d.zahtjev_dokumenta_id
@@ -127,7 +135,9 @@ public final class DocumentDao {
                 row.getString("originalni_naziv"), row.getLong("velicina_bajta"), row.getInt("verzija"),
                 row.getObject("postavljeno_at", LocalDateTime.class),
                 JdbcQueries.readEnum(row, "status", StatusDokumenta.class),
-                row.getString("napomena_komisije")), applicationId);
+                row.getString("napomena_komisije"), row.getBoolean("zadnja_verzija"),
+                row.getObject("pregledao_korisnik_id", Long.class),
+                row.getObject("pregledano_at", LocalDateTime.class)), applicationId);
     }
 
     public List<ApplicationDocument> findByApplicationId(Connection connection, long applicationId) throws SQLException {
@@ -177,6 +187,22 @@ public final class DocumentDao {
                 row -> row.getLong(1), key).isPresent()
                 || JdbcQueries.findOne(connection, "SELECT id FROM backup_evidencija WHERE storage_kljuc = ? FOR UPDATE",
                 row -> row.getLong(1), key).isPresent();
+    }
+
+    public boolean lockPendingLatestForReview(Connection connection, long applicationId, long documentId)
+            throws SQLException {
+        return JdbcQueries.findOne(connection, """
+                SELECT d.id FROM dokumenti_prijave d
+                WHERE d.prijava_id = ? AND d.id = ? AND d.status = 'NA_CEKANJU'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM dokumenti_prijave noviji
+                      WHERE noviji.prijava_id = d.prijava_id
+                        AND noviji.zahtjev_dokumenta_id = d.zahtjev_dokumenta_id
+                        AND noviji.subjekt_kljuc = d.subjekt_kljuc
+                        AND noviji.redni_broj = d.redni_broj AND noviji.verzija > d.verzija
+                  )
+                FOR UPDATE
+                """, row -> row.getLong(1), applicationId, documentId).isPresent();
     }
 
     public boolean review(Connection connection, long id, StatusDokumenta decision, String note, long reviewerId)
