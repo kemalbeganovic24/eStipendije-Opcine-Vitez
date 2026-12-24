@@ -29,6 +29,7 @@ import org.example.model.Kategorija;
 import org.example.model.KomisijaClan;
 import org.example.model.Konkurs;
 import org.example.model.Kriterij;
+import org.example.model.PredlozakKategorije;
 import org.example.model.RequiredDocument;
 import org.example.model.Role;
 import org.example.model.SessionUser;
@@ -41,6 +42,7 @@ import org.example.util.DateTimes;
 import org.example.util.Session;
 import org.example.util.ThemeManager;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -75,7 +77,10 @@ public class CompetitionsController {
     @FXML private Label readiness;
     @FXML private Button statusButton;
 
+    @FXML private Button addTemplatesButton;
     @FXML private Button addCategoryButton;
+    @FXML private Label quotaSummary;
+    @FXML private Label categoryDescription;
     @FXML private Button editCategoryButton;
     @FXML private Button deleteCategoryButton;
     @FXML private TableView<Kategorija> categoriesTable;
@@ -245,11 +250,16 @@ public class CompetitionsController {
             return count + (count == 1 ? " konkurs" : " konkursa");
         }, competitionsTable.getItems()));
 
-        column(categoriesTable, "Naziv", Kategorija::getNaziv);
-        column(categoriesTable, "Kvota", c -> String.valueOf(c.getKvotaStipendija()));
-        column(categoriesTable, "Min. prosjek", c -> KonkursLabels.number(c.getMinProsjek()));
-        column(categoriesTable, "Aktivna", c -> KonkursLabels.yesNo(c.isAktivna()));
+        nameColumn(categoriesTable, Kategorija::getNaziv, 350);
+        column(categoriesTable, "Kvota", c -> String.valueOf(c.getKvotaStipendija())).setMinWidth(72);
+        column(categoriesTable, "Min. prosjek", c -> c.getMinProsjek() == null ? "—"
+                : KonkursLabels.number(c.getMinProsjek())).setMinWidth(112);
+        column(categoriesTable, "Aktivna", c -> KonkursLabels.yesNo(c.isAktivna())).setMinWidth(80);
         categoriesTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        var category = categoriesTable.getSelectionModel().selectedItemProperty();
+        categoryDescription.textProperty().bind(Bindings.createStringBinding(
+                () -> category.get() == null ? "" : KonkursForms.text(category.get().getOpis()), category));
+        categoryDescription.managedProperty().bind(categoryDescription.textProperty().isNotEmpty());
 
         column(criteriaTable, "Naziv", Kriterij::getNaziv);
         column(criteriaTable, "Kategorija", k -> k.getKategorijaId() == null ? "Cijeli konkurs"
@@ -296,6 +306,7 @@ public class CompetitionsController {
                         || competitionSelection.get().getStatus() != StatusKonkursa.NACRT, competitionSelection));
         deleteCompetitionButton.disableProperty().bind(editCompetitionButton.disableProperty());
 
+        addTemplatesButton.disableProperty().bind(structureEditable.not());
         addCategoryButton.disableProperty().bind(structureEditable.not());
         bindToSelection(editCategoryButton, categoriesTable, structureEditable);
         bindToSelection(deleteCategoryButton, categoriesTable, structureEditable);
@@ -439,6 +450,9 @@ public class CompetitionsController {
         committeeEditable.set(draft || state == StatusKonkursa.OTVOREN || state == StatusKonkursa.ZATVOREN);
 
         categoriesTable.getItems().setAll(loaded.categories());
+        long allocated = KonkursService.activeQuota(loaded.categories());
+        quotaSummary.setText("Kvote aktivnih kategorija: " + allocated + " od " + current.getBrojStipendija()
+                + "   ·   Neraspoređeno: " + (current.getBrojStipendija() - allocated));
         criteriaTable.getItems().setAll(loaded.criteria());
         requirementsTable.getItems().setAll(loaded.requirements());
         committeeTable.getItems().setAll(loaded.committee());
@@ -516,6 +530,21 @@ public class CompetitionsController {
     }
 
     // ------------------------------------------------------------------ kategorije
+
+    @FXML
+    private void onAddTemplates() {
+        long id = current.getId();
+        var existing = categoriesTable.getItems();
+        if (Arrays.stream(PredlozakKategorije.values()).allMatch(template -> template.postojiU(existing))) {
+            AccountTask.message(status, "Sve kategorije iz obrasca već su dodane.", false);
+            return;
+        }
+        var form = KonkursForms.categoryTemplates(existing, current.getBrojStipendija()
+                - KonkursService.activeQuota(existing));
+        FormDialog.show(window(), "Kategorije iz prijavnih obrazaca 2025/2026", form.node(), 440, form.reader(),
+                inputs -> service.addCategories(id, inputs),
+                () -> loadDetail(id, "Odabrane kategorije su dodane."));
+    }
 
     @FXML
     private void onAddCategory() {

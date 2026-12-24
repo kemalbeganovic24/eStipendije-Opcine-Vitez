@@ -59,13 +59,19 @@
                 <Tab text="Kategorije">
                     <VBox spacing="8">
                         <padding><Insets top="10"/></padding>
-                        <HBox spacing="7">
-                            <Button fx:id="addCategoryButton" text="Dodaj" onAction="#onAddCategory"/>
+                        <FlowPane hgap="7" vgap="7">
+                            <Button fx:id="addTemplatesButton" text="Dodaj iz obrasca" styleClass="primary"
+                                    onAction="#onAddTemplates"/>
+                            <Button fx:id="addCategoryButton" text="Dodaj ručno" onAction="#onAddCategory"/>
                             <Button fx:id="editCategoryButton" text="Izmijeni" onAction="#onEditCategory"/>
                             <Button fx:id="deleteCategoryButton" text="Obriši" styleClass="danger"
                                     onAction="#onDeleteCategory"/>
-                        </HBox>
-                        <TableView fx:id="categoriesTable" prefHeight="230"/>
+                        </FlowPane>
+                        <Label fx:id="quotaSummary" styleClass="secondary" wrapText="true"/>
+                        <TableView fx:id="categoriesTable" prefHeight="230">
+                            <placeholder><Label text="Konkurs još nema kategorija."/></placeholder>
+                        </TableView>
+                        <Label fx:id="categoryDescription" wrapText="true" maxWidth="Infinity" styleClass="secondary"/>
                     </VBox>
                 </Tab>
                 <Tab text="Kriteriji bodovanja">

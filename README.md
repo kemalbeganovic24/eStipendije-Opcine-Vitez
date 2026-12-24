@@ -52,6 +52,24 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - Definisanje kriterija bodovanja i obaveznih dokumenata
 - Statusi konkursa: nacrt, otvoren, zatvoren, objavljen, arhiviran
 
+#### Kategorije konkursa (VES-37)
+
+U meniju **Konkursi** administrator bira nacrt, zatim **Kategorije → Dodaj iz obrasca**.
+Unosi kvotu za svaku željenu kategoriju. Prazna polja se preskaču. Predlošci prate
+[prijavne obrasce za 2025/2026. godinu](docs/Vitez_eStipendija_potrebna_dokumentacija.pdf).
+
+| Bez bodovanja | Uz bodovanje |
+| --- | --- |
+| BB1 – Učenici generacije srednje škole na prvoj godini studija | A – Visok prosjek ocjena |
+| BB2 – Studenti romske populacije | B – Deficitarna zanimanja |
+| BB3 – Studenti bez oba roditelja | C – Slabiji socioekonomski status |
+| BB4 – Studenti s invalidnošću 90% ili 100% | |
+
+**Spremi** dodaje odabrane kategorije kao aktivne u jednoj transakciji. Zbir svih aktivnih kvota
+ne smije preći broj stipendija konkursa. Za druge kategorije postoji **Dodaj ručno**.
+Naziv, opis, kvota, minimalni prosjek i aktivnost uređuju se preko **Izmijeni** dok je konkurs nacrt.
+Kriteriji i zahtijevani dokumenti podešavaju se zasebno na odgovarajućim karticama.
+
 ### Prijave i dokumenti
 - U desktop aplikaciji student otvara **Prijava na konkurs**, bira otvoreni konkurs i kategoriju te prolazi kroz **Lične podatke**, **Školovanje**, **Porodicu** i **Dokumente**. Dugme **Sačuvaj nacrt** sprema prijavu u statusu `DRAFT`. Ponovnim izborom istog konkursa nastavlja se postojeći nacrt. Podnošenje i dodjela broja protokola su zaseban korak.
 - Kontaktni podaci se čuvaju na studentskom profilu. Podaci o studiju se preuzimaju iz profila pri prvom unosu, a daljnje izmjene važe samo za tu prijavu. Kućna lista uključuje podnosioca i primanja po članu.
@@ -369,7 +387,7 @@ pada ako Surefire ne pronađe nijedan test.
 
 Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
 
-JavaFX test liste konkursa (VES-35) koristi probne podatke i ne pristupa bazi. Pokreće se naredbom `.\mvnw.cmd "-Dtest=CompetitionsScreenIntegrationTest" "-Dtest.excluded.groups=" test`.
+JavaFX testovi liste konkursa i kategorija (VES-35 i VES-37) koriste probne podatke i ne pristupaju bazi. Pokreću se naredbom `.\mvnw.cmd "-Dtest=CompetitionsScreenIntegrationTest" "-Dtest.excluded.groups=" test`. Provjere kvota i transakcija (`KonkursCategoryTest`) koriste privremenu H2 bazu u memoriji i dio su redovnih testova.
 
 Za integracioni test uploada zamijenite `naziv-testnog-bucketa` nazivom zasebnog R2 bucketa.
 U lokalnom `application-local.properties` podesite `r2.endpoint`, `r2.access-key` i `r2.secret-key`

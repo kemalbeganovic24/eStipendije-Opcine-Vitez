@@ -1,5 +1,6 @@
 package org.example.controller;
 
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -7,6 +8,8 @@ import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.example.model.CiklusStudija;
 import org.example.model.IzvorBodovanja;
@@ -14,6 +17,7 @@ import org.example.model.Kategorija;
 import org.example.model.Konkurs;
 import org.example.model.Kriterij;
 import org.example.model.OdnosiSeNa;
+import org.example.model.PredlozakKategorije;
 import org.example.model.RequiredDocument;
 import org.example.model.TipDokumenta;
 import org.example.model.TipKriterija;
@@ -21,6 +25,7 @@ import org.example.service.KonkursInputs;
 import org.example.util.DateTimes;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -126,8 +131,68 @@ final class KonkursForms {
 
     // ------------------------------------------------------------------ kategorija
 
+    static Form<List<KonkursInputs.Category>> categoryTemplates(List<Kategorija> existing, long remaining) {
+        Label help = new Label("Unesite kvote za kategorije koje želite dodati. Prazna polja se preskaču.");
+        help.setWrapText(true);
+        Label available = new Label();
+        available.setId("templateQuota");
+        available.setWrapText(true);
+        available.getStyleClass().add("field-label");
+        VBox box = new VBox(9, help, available);
+        var quotas = new EnumMap<PredlozakKategorije, TextField>(PredlozakKategorije.class);
+        String group = "";
+        for (var template : PredlozakKategorije.values()) {
+            if (!group.equals(template.grupa())) {
+                group = template.grupa();
+                Label heading = new Label(group);
+                heading.getStyleClass().add("section-title");
+                box.getChildren().add(heading);
+            }
+            Label name = new Label(template.naziv());
+            name.setWrapText(true);
+            name.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(name, Priority.ALWAYS);
+            HBox row = new HBox(8, name);
+            row.setAlignment(Pos.CENTER_LEFT);
+            if (template.postojiU(existing)) {
+                Label added = new Label("Već dodana");
+                added.getStyleClass().add("secondary");
+                row.getChildren().add(added);
+            } else {
+                TextField quota = text("", "Kvota");
+                quota.setId("quota" + template.name());
+                quota.setAccessibleText("Kvota za " + template.naziv());
+                quota.setPrefWidth(84);
+                quota.setMinWidth(84);
+                quotas.put(template, quota);
+                row.getChildren().add(quota);
+            }
+            box.getChildren().add(row);
+        }
+        Supplier<List<KonkursInputs.Category>> read = () -> quotas.entrySet().stream()
+                .filter(entry -> !entry.getValue().getText().isBlank())
+                .map(entry -> new KonkursInputs.Category(entry.getKey().naziv(), entry.getKey().opis(),
+                        entry.getValue().getText(), null, true))
+                .toList();
+        Runnable updateQuota = () -> {
+            try {
+                long total = read.get().stream().mapToLong(KonkursInputs.Category::parsedQuota).sum();
+                String summary = "Zbir novih kvota: " + total + "   ·   Dostupno: " + remaining;
+                if (total > remaining) {
+                    summary += "   ·   Prekoračenje: " + (total - remaining);
+                }
+                AccountTask.message(available, summary, total > remaining);
+            } catch (IllegalArgumentException error) {
+                AccountTask.message(available, error.getMessage(), true);
+            }
+        };
+        quotas.values().forEach(field -> field.textProperty().addListener(obs -> updateQuota.run()));
+        updateQuota.run();
+        return new Form<>(box, read);
+    }
+
     static Form<KonkursInputs.Category> category(Kategorija existing) {
-        TextField name = text(existing == null ? "" : existing.getNaziv(), "npr. Deficitarna zanimanja");
+        TextField name = text(existing == null ? "" : existing.getNaziv(), "npr. Srednja škola ili Fakultet");
         TextArea description = new TextArea(existing == null ? "" : text(existing.getOpis()));
         description.setPrefRowCount(2);
         description.setWrapText(true);

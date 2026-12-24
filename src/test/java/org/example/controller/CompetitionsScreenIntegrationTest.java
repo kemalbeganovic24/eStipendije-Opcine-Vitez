@@ -9,11 +9,19 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import org.example.model.Application;
 import org.example.model.AuthUser;
+import org.example.model.HouseholdMember;
+import org.example.model.Kategorija;
 import org.example.model.Konkurs;
+import org.example.model.PredlozakKategorije;
 import org.example.model.Role;
 import org.example.model.StatusKonkursa;
+import org.example.model.Student;
 import org.example.model.User;
+import org.example.service.ApplicationDraft;
+import org.example.service.ApplicationService;
+import org.example.service.KonkursInputs;
 import org.example.service.KonkursService;
 import org.example.util.Session;
 import org.example.util.ThemeManager;
@@ -24,7 +32,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.mockito.MockedStatic;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -115,6 +126,7 @@ class CompetitionsScreenIntegrationTest {
             assertEquals("1 konkurs", count.getText());
             assertSame(open, table.getSelectionModel().getSelectedItem());
             assertTrue(details.isVisible());
+            assertTrue(((Button) nodes.get("addTemplatesButton")).isDisabled());
             var service = services.constructed().getFirst();
             verify(service).listCompetitions();
             verify(service).getCompetition(2L);
@@ -137,7 +149,70 @@ class CompetitionsScreenIntegrationTest {
             assertEquals("Sve godine", year.getValue().toString());
             assertEquals(List.of(draft), table.getItems());
             table.getSelectionModel().selectFirst();
+            assertFalse(((Button) nodes.get("addTemplatesButton")).isDisabled());
         }
+    }
+
+    @Test
+    void addsOnlyNewCategoriesWithEnteredQuotas() throws Exception {
+        fx(() -> {
+            var existing = new Kategorija(1L, "Deficitarna zanimanja", null, 3L, null, true);
+            var form = KonkursForms.categoryTemplates(List.of(existing), 12);
+            assertNull(form.node().lookup("#quotaB"));
+            ((TextField) form.node().lookup("#quotaBB1")).setText("2");
+            var quotaC = (TextField) form.node().lookup("#quotaC");
+            var summary = (Label) form.node().lookup("#templateQuota");
+            quotaC.setText("11");
+            assertTrue(summary.getText().contains("Prekoračenje: 1"));
+            quotaC.setText("10");
+            assertTrue(summary.getText().contains("Zbir novih kvota: 12"));
+            assertFalse(summary.getStyleClass().contains("error"));
+            assertEquals(List.of(
+                    new KonkursInputs.Category(PredlozakKategorije.BB1.naziv(), PredlozakKategorije.BB1.opis(),
+                            "2", null, true),
+                    new KonkursInputs.Category(PredlozakKategorije.C.naziv(), PredlozakKategorije.C.opis(),
+                            "10", null, true)), form.reader().get());
+        });
+    }
+
+    @Test
+    void showsSavedCategoryAndUpdatesDescriptionOnStudentSelection() throws Exception {
+        fx(() -> {
+            User user = new User(2, "Test", "Student", "test.student", null, null, true);
+            user.setId(2L);
+            Session.setCurrentUser(new AuthUser(user, Role.STUDENT));
+            var actor = Session.getCurrentUser();
+            var open = competition(1, "Stipendije", "2026/2027", StatusKonkursa.OTVOREN);
+            var student = new Student(2L, LocalDate.of(2006, 1, 1), "Adresa", "Vitez", "Vitez");
+            var bb1 = new Kategorija(1L, PredlozakKategorije.BB1.naziv(), PredlozakKategorije.BB1.opis(),
+                    3L, null, true);
+            bb1.setId(10L);
+            var a = new Kategorija(1L, PredlozakKategorije.A.naziv(), PredlozakKategorije.A.opis(),
+                    5L, new BigDecimal("8.5"), true);
+            a.setId(11L);
+            var applicant = new HouseholdMember(0, "Test Student", HouseholdMember.Relation.STUDENT, 2006,
+                    HouseholdMember.MemberStatus.STUDENT_UCENIK, true, List.of());
+            var draft = new ApplicationDraft(student, new Application(2L, 1L, 11L), List.of(bb1, a),
+                    List.of(applicant), List.of(), Map.of(), Map.of());
+            try (var services = mockConstruction(ApplicationService.class, (service, context) -> {
+                when(service.available(actor)).thenReturn(List.of(open));
+                when(service.open(actor, 1L)).thenReturn(draft);
+            }); var tasks = synchronousTasks()) {
+                var loader = new FXMLLoader(getClass().getResource("/view/application.fxml"));
+                Parent page = loader.load();
+                ThemeManager.apply(new Scene(page, 840, 600));
+                page.applyCss();
+                page.layout();
+                var choice = (ComboBox<?>) loader.getNamespace().get("category");
+                var info = (Label) loader.getNamespace().get("categoryInfo");
+                assertEquals(a.getNaziv(), choice.getValue().toString());
+                assertTrue(info.getText().contains("Minimalni prosjek: 8,5"));
+                choice.getSelectionModel().selectFirst();
+                assertTrue(info.getText().contains("Bez bodovanja"));
+                assertTrue(info.getText().contains("Kvota stipendija: 3"));
+                assertFalse(info.getText().contains("Minimalni prosjek"));
+            }
+        });
     }
 
     private static Button button(Parent root, String text) {

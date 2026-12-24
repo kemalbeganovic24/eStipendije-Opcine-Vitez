@@ -50,6 +50,7 @@ public class ApplicationController {
     @FXML private Label deadline;
     @FXML private VBox categoryBox;
     @FXML private ComboBox<Choice<Kategorija>> category;
+    @FXML private Label categoryInfo;
     @FXML private VBox identity;
     @FXML private Label fullName;
     @FXML private Label personalInfo;
@@ -98,6 +99,17 @@ public class ApplicationController {
         scroll.addEventFilter(KeyEvent.KEY_TYPED, event -> clearSuccess());
         cycle.getItems().setAll(CiklusStudija.values());
         year.getItems().setAll(IntStream.rangeClosed(1, 8).boxed().toList());
+        category.valueProperty().addListener((observable, old, selected) -> {
+            show(categoryInfo, selected != null);
+            if (selected != null) {
+                Kategorija choice = selected.value();
+                String description = KonkursForms.text(choice.getOpis());
+                String average = choice.getMinProsjek() == null ? "" : "   ·   Minimalni prosjek: "
+                        + KonkursLabels.number(choice.getMinProsjek()).replace('.', ',');
+                categoryInfo.setText((description.isBlank() ? "" : description + "\n")
+                        + "Kvota stipendija: " + choice.getKvotaStipendija() + average);
+            }
+        });
         competition.valueProperty().addListener((observable, old, selected) -> {
             if (restoring || selected == null) {
                 return;

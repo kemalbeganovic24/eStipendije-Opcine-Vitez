@@ -29,6 +29,8 @@ import org.example.util.DateTimes;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -153,6 +155,9 @@ public class KonkursService {
             changes.setId(current.getId());
             changes.setStatus(current.getStatus());
             changes.setIzmijenioKorisnikId(actor.id());
+            if (changes.getBrojStipendija() < current.getBrojStipendija()) {
+                requireQuotaWithinTotal(connection, changes, List.of(), null);
+            }
             if (!competitions.update(connection, changes, StatusKonkursa.NACRT)) {
                 throw new IllegalArgumentException("Konkurs više nije nacrt, izmjena nije moguća.");
             }
@@ -217,15 +222,28 @@ public class KonkursService {
     // ------------------------------------------------------------------ kategorije
 
     public long addCategory(long competitionId, KonkursInputs.Category input) throws SQLException {
+        return addCategories(competitionId, Collections.singletonList(input)).getFirst();
+    }
+
+    /** Sve odabrane kategorije i njihovi audit zapisi spremaju se u jednoj transakciji. */
+    public List<Long> addCategories(long competitionId, List<KonkursInputs.Category> inputs) throws SQLException {
         SessionUser actor = Authorization.require(Role.ADMIN);
-        Kategorija category = KonkursValidation.category(input, competitionId);
+        if (inputs == null || inputs.isEmpty()) {
+            throw new IllegalArgumentException("Unesite kvotu za barem jednu kategoriju.");
+        }
+        List<Kategorija> additions = inputs.stream()
+                .map(input -> KonkursValidation.category(input, competitionId)).toList();
         return write(actor, connection -> {
             Konkurs competition = lockDraft(connection, competitionId);
-            requireQuotaWithinTotal(connection, competition, category, null);
-            long id = categories.insert(connection, category);
-            audit.log(connection, actor.id(), "INSERT", "kategorije_stipendija", id,
-                    "Dodana kategorija „" + category.getNaziv() + "” (konkurs " + competitionId + ")");
-            return id;
+            requireQuotaWithinTotal(connection, competition, additions, null);
+            List<Long> ids = new ArrayList<>();
+            for (Kategorija category : additions) {
+                long id = categories.insert(connection, category);
+                audit.log(connection, actor.id(), "INSERT", "kategorije_stipendija", id,
+                        "Dodana kategorija „" + category.getNaziv() + "” (konkurs " + competitionId + ")");
+                ids.add(id);
+            }
+            return ids;
         });
     }
 
@@ -236,7 +254,7 @@ public class KonkursService {
             Konkurs competition = lockDraft(connection, current.getKonkursId());
             Kategorija changes = KonkursValidation.category(input, current.getKonkursId());
             changes.setId(categoryId);
-            requireQuotaWithinTotal(connection, competition, changes, categoryId);
+            requireQuotaWithinTotal(connection, competition, List.of(changes), categoryId);
             if (!categories.update(connection, changes)) {
                 throw notFound();
             }
@@ -483,10 +501,14 @@ public class KonkursService {
         }
     }
 
+    public static long activeQuota(List<Kategorija> categories) {
+        return categories.stream().filter(Kategorija::isAktivna).mapToLong(Kategorija::getKvotaStipendija).sum();
+    }
+
     /** Zbir kvota aktivnih kategorija ne smije prelaziti ukupan broj stipendija konkursa. */
-    private void requireQuotaWithinTotal(Connection connection, Konkurs competition, Kategorija candidate,
+    private void requireQuotaWithinTotal(Connection connection, Konkurs competition, List<Kategorija> additions,
                                          Long replacingId) throws SQLException {
-        long sum = candidate.isAktivna() ? candidate.getKvotaStipendija() : 0;
+        long sum = activeQuota(additions);
         for (Kategorija other : categories.findByCompetitionId(connection, competition.getId())) {
             if (other.isAktivna() && !Objects.equals(other.getId(), replacingId)) {
                 sum += other.getKvotaStipendija();
