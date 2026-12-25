@@ -164,4 +164,28 @@ class DraftRulesTest {
         requirement.setId(id);
         return requirement;
     }
+    @Test
+    void averageBelowCategoryMinimumBlocksSubmission() {
+        var category = new org.example.model.Kategorija(1L, "Opća", null, 5L, new BigDecimal("8.00"), true);
+        assertDoesNotThrow(() -> DraftRules.requireAverage(category, new BigDecimal("8.00")));
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> DraftRules.requireAverage(category, new BigDecimal("7.99")));
+        assertTrue(error.getMessage().contains("ispod minimuma"));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.requireAverage(category, null));
+        var open = new org.example.model.Kategorija(1L, "Bez minimuma", null, 5L, null, true);
+        assertDoesNotThrow(() -> DraftRules.requireAverage(open, new BigDecimal("6.00")));
+    }
+
+    @Test
+    void missingRequiredDocumentsAreReported() {
+        var required = new RequiredDocument(1L, null, 1, true, null, null, null, null, OdnosiSeNa.STUDENT, null, true);
+        required.setId(7L);
+        var optional = new RequiredDocument(1L, null, 2, false, null, null, null, null, OdnosiSeNa.STUDENT, null, true);
+        optional.setId(8L);
+        var slots = Map.of(new Slot(7, null), required, new Slot(8, null), optional);
+        assertEquals(List.of(new Slot(7, null)), DraftRules.missingDocuments(slots, Map.of()));
+        var file = new DraftDocument(new Slot(7, null), "a.pdf", 1, 10, "k.pdf", "a".repeat(64),
+                DraftDocument.Integrity.VERIFIED);
+        assertTrue(DraftRules.missingDocuments(slots, Map.of(new Slot(7, null), file)).isEmpty());
+    }
 }
