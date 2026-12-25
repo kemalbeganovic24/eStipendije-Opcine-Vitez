@@ -47,11 +47,66 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - Promjena lozinke, zaključavanje računa nakon više neuspjelih pokušaja
 
 ### Konkursi
+- Administrator na ekranu **Konkursi** može pretraživati naziv ili akademsku godinu i kombinovati filtere statusa i godine. Rezultati se mijenjaju tokom unosa. **Osvježi** ponovo učitava podatke uz zadržavanje dostupnih filtera, a **Očisti filtere** vraća sve konkurse.
 - Kreiranje i uređivanje konkursa, kategorija, rokova (datum i sat isteka roka)
 - Definisanje kriterija bodovanja i obaveznih dokumenata
 - Statusi konkursa: nacrt, otvoren, zatvoren, objavljen, arhiviran
 
+#### Kategorije konkursa (VES-37)
+
+U meniju **Konkursi** administrator bira nacrt, zatim **Kategorije → Dodaj iz obrasca**.
+Unosi kvotu za svaku željenu kategoriju. Prazna polja se preskaču. Predlošci prate
+[prijavne obrasce za 2025/2026. godinu](docs/Vitez_eStipendija_potrebna_dokumentacija.pdf).
+
+| Bez bodovanja | Uz bodovanje |
+| --- | --- |
+| BB1 – Učenici generacije srednje škole na prvoj godini studija | A – Visok prosjek ocjena |
+| BB2 – Studenti romske populacije | B – Deficitarna zanimanja |
+| BB3 – Studenti bez oba roditelja | C – Slabiji socioekonomski status |
+| BB4 – Studenti s invalidnošću 90% ili 100% | |
+
+**Spremi** dodaje odabrane kategorije kao aktivne u jednoj transakciji. Zbir svih aktivnih kvota
+ne smije preći broj stipendija konkursa. Za druge kategorije postoji **Dodaj ručno**.
+Naziv, opis, kvota, minimalni prosjek i aktivnost uređuju se preko **Izmijeni** dok je konkurs nacrt.
+Kriteriji i zahtijevani dokumenti podešavaju se zasebno na odgovarajućim karticama.
+
+#### Obavezni dokumenti po kategoriji (VES-39)
+
+U nacrtu konkursa otvorite **Dokumenti → Dodaj iz obrasca** i odaberite kategoriju.
+Za poznate kategorije aplikacija prepoznaje obrazac po nazivu. Za ručno unesene kategorije
+možete odabrati obrazac ili dodavati dokumente pojedinačno preko **Dodaj**.
+
+| Obrazac | Obavezni tipovi | Uslovni tipovi |
+| --- | ---: | ---: |
+| BB1 i BB2 | 5 | 0 |
+| BB3 | 6 | 0 |
+| BB4 | 7 | 0 |
+| A i B | 5 | 2 |
+| C | 6 | 5 |
+
+**Spremi** dodaje nedostajuće tipove u šifrarnik i nove zahtjeve za odabranu kategoriju.
+Za isti tip i istu osobu postojeći zahtjev kategorije ili cijelog konkursa ostaje nepromijenjen.
+Prije otvaranja provjerite neaktivne zahtjeve i ograničenja po godini ili ciklusu.
+Filter kategorije uključuje i zajedničke dokumente konkursa.
+
+Pri ručnom dodavanju dokumenta odaberite **Obavezno**, **Uslovno** ili **Opcionalno**.
+Za uslovni prilog u napomeni opišite kada se dostavlja. U koraku **Dokumenti** uz svaki zahtjev
+postoji zasebno dugme **Dodaj PDF**. Brojač pokazuje koliko obaveznih zahtjeva ima priložen PDF.
+Za BB3 oba smrtna lista prilažu se uz isti zahtjev.
+
+Ako je u koraku **Porodica** brat ili sestra označen kao student ili učenik, potvrda o školovanju
+iz obrasca C označava se kao obavezna uz imena iz kućne liste. Za dokaz o primanjima svakog člana
+prikazuje se uputa prema njegovom statusu. Za uslove koji se ne mogu utvrditi iz prijave
+student vidi oznaku **Uslovno** i objašnjenje.
+
+Na otvorenom DEMO konkursu za 2026/2027. nakon CIPS-a slijedi sedam dodatnih priloga iz
+obrazaca A i B. Tabele `dodatni_zahtjevi_nacrta` i `dodatni_prilozi_nacrta` čuvaju spisak
+i pojedinačne verzije PDF-ova. Prilozi su dio studentskog nacrta i ne mijenjaju službene
+zahtjeve zaključanog konkursa ili ranije podnesene prijave.
+
 ### Prijave i dokumenti
+- Svaki član može imati jedno primanje ili biti bez primanja. Nakon unosa plate, penzije, socijalne pomoći, honorara ili drugog primanja u koraku **Dokumenti** pojavljuje se polje za PDF s imenom člana. Pri promjeni vrste primanja prethodno priloženi dokaz treba izričito ukloniti. Tabela `dokazi_primanja_nacrta` čuva verzije dokaza za koje konkurs nema odgovarajući zahtjev.
+- Za nastavak i spremanje nacrta obavezna su sva polja ličnih podataka i studija. Godina studija u prijavi može biti od 1 do 6. U koraku **Porodica** prikazuju se broj članova, ukupna mjesečna primanja i prosjek po članu u KM. Prosjek uključuje podnosioca i članove bez primanja.
 - U desktop aplikaciji student otvara **Prijava na konkurs**, bira otvoreni konkurs i kategoriju te prolazi kroz **Lične podatke**, **Školovanje**, **Porodicu** i **Dokumente**. Dugme **Sačuvaj nacrt** sprema prijavu u statusu `DRAFT`. Ponovnim izborom istog konkursa nastavlja se postojeći nacrt. Podnošenje i dodjela broja protokola su zaseban korak.
 - Kontaktni podaci se čuvaju na studentskom profilu. Podaci o studiju se preuzimaju iz profila pri prvom unosu, a daljnje izmjene važe samo za tu prijavu. Kućna lista uključuje podnosioca i primanja po članu.
 - U koraku **Dokumenti** odaberite **Dodaj PDF** uz traženi dokument studenta ili člana domaćinstva. Možete odabrati više PDF-ova. **Zamijeni PDF** čuva novu verziju pojedinog priloga. **Ukloni** označava sve verzije tog priloga za brisanje, a **Vrati** poništava uklanjanje prije spremanja.
@@ -367,6 +422,8 @@ testove u zasebnom koraku `Run JUnit tests`; neuspješan test zaustavlja build. 
 pada ako Surefire ne pronađe nijedan test.
 
 Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
+
+JavaFX testovi liste konkursa i kategorija (VES-35 i VES-37) koriste probne podatke i ne pristupaju bazi. Pokreću se naredbom `.\mvnw.cmd "-Dtest=CompetitionsScreenIntegrationTest" "-Dtest.excluded.groups=" test`. Provjere kvota i transakcija (`KonkursCategoryTest`) koriste privremenu H2 bazu u memoriji i dio su redovnih testova.
 
 Za integracioni test uploada zamijenite `naziv-testnog-bucketa` nazivom zasebnog R2 bucketa.
 U lokalnom `application-local.properties` podesite `r2.endpoint`, `r2.access-key` i `r2.secret-key`

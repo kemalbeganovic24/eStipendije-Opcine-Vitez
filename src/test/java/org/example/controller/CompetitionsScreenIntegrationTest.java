@@ -1,0 +1,285 @@
+package org.example.controller;
+
+import javafx.application.Platform;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import org.example.model.Application;
+import org.example.model.AuthUser;
+import org.example.model.HouseholdMember;
+import org.example.model.Kategorija;
+import org.example.model.Konkurs;
+import org.example.model.PredlozakKategorije;
+import org.example.model.Role;
+import org.example.model.StatusKonkursa;
+import org.example.model.Student;
+import org.example.model.User;
+import org.example.service.ApplicationDraft;
+import org.example.service.ApplicationService;
+import org.example.service.KonkursInputs;
+import org.example.service.KonkursService;
+import org.example.util.Session;
+import org.example.util.ThemeManager;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.mockito.MockedStatic;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@Tag("integration")
+class CompetitionsScreenIntegrationTest {
+
+    @BeforeAll
+    static void start() {
+        System.setProperty("glass.platform", "Headless");
+        System.setProperty("prism.order", "sw");
+        Platform.startup(() -> Platform.setImplicitExit(false));
+    }
+
+    @AfterAll
+    static void stop() {
+        Platform.exit();
+    }
+
+    private void fx(Executable action) throws Exception {
+        var check = new FutureTask<Void>(() -> {
+            assertDoesNotThrow(action);
+            return null;
+        });
+        Platform.runLater(check);
+        try {
+            check.get(30, TimeUnit.SECONDS);
+        } finally {
+            Session.clear();
+        }
+    }
+
+    // Izvrši učitavanje na JavaFX niti s probnim podacima, bez pristupa bazi.
+    private static MockedStatic<AccountTask> synchronousTasks() {
+        return mockStatic(AccountTask.class, invocation -> {
+            if (!invocation.getMethod().getName().equals("run")) {
+                return invocation.callRealMethod();
+            }
+            Callable<?> operation = invocation.getArgument(2);
+            Consumer<Object> success = invocation.getArgument(3);
+            success.accept(operation.call());
+            return null;
+        });
+    }
+
+    @Test
+    void filtersAndRefreshesWithoutChangingTheSelectedCompetition() throws Exception {
+        fx(this::checkScreen);
+    }
+
+    private void checkScreen() throws Exception {
+        User admin = new User(1, "Test", "Admin", "test.admin", null, null, true);
+        admin.setId(1L);
+        Session.setCurrentUser(new AuthUser(admin, Role.ADMIN));
+        Konkurs old = competition(1, "Općinske stipendije", "2025/2026", StatusKonkursa.ZATVOREN);
+        Konkurs open = competition(2, "Općinske stipendije", "2026/2027", StatusKonkursa.OTVOREN);
+        Konkurs draft = competition(3, "Sportske stipendije", "2026/2027", StatusKonkursa.NACRT);
+
+        try (var services = mockConstruction(KonkursService.class, (service, context) -> {
+            when(service.listCompetitions()).thenReturn(List.of(old, open, draft));
+            when(service.getCompetition(2L)).thenReturn(open);
+            when(service.getCompetition(3L)).thenReturn(draft);
+        }); var tasks = synchronousTasks()) {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/view/competitions.fxml"));
+            Parent root = loader.load();
+            ThemeManager.apply(new Scene(root, 840, 480));
+            root.applyCss();
+            root.layout();
+            var nodes = loader.getNamespace();
+            var search = (TextField) nodes.get("searchField");
+            var status = (ComboBox<?>) nodes.get("statusFilter");
+            var year = (ComboBox<?>) nodes.get("yearFilter");
+            var table = (TableView<?>) nodes.get("competitionsTable");
+            var count = (Label) nodes.get("competitionCount");
+            var details = (Parent) nodes.get("detail");
+
+            assertEquals(List.of("Sve godine", "2026/2027", "2025/2026"),
+                    year.getItems().stream().map(Object::toString).toList());
+            assertEquals(3, table.getItems().size());
+            table.getSelectionModel().select(1);
+            search.setText("opcinske");
+            assertEquals(2, table.getItems().size());
+            year.getSelectionModel().select(1);
+            assertEquals("1 konkurs", count.getText());
+            assertSame(open, table.getSelectionModel().getSelectedItem());
+            assertTrue(details.isVisible());
+            assertTrue(((Button) nodes.get("addTemplatesButton")).isDisabled());
+            var service = services.constructed().getFirst();
+            verify(service).listCompetitions();
+            verify(service).getCompetition(2L);
+            button(root, "Osvježi").fire();
+            assertEquals(List.of(open), table.getItems());
+            assertSame(open, table.getSelectionModel().getSelectedItem());
+            status.getSelectionModel().select(1); // Nacrt
+            assertTrue(table.getItems().isEmpty());
+            assertFalse(details.isVisible());
+            assertTrue(table.getSelectionModel().isEmpty());
+            search.clear();
+            assertEquals(List.of(draft), table.getItems());
+            button(root, "Očisti filtere").fire();
+            assertEquals(List.of(old, open, draft), table.getItems());
+            assertTrue(table.getSelectionModel().isEmpty());
+
+            year.getSelectionModel().select(2);
+            when(service.listCompetitions()).thenReturn(List.of(draft));
+            button(root, "Osvježi").fire();
+            assertEquals("Sve godine", year.getValue().toString());
+            assertEquals(List.of(draft), table.getItems());
+            table.getSelectionModel().selectFirst();
+            assertFalse(((Button) nodes.get("addTemplatesButton")).isDisabled());
+        }
+    }
+
+    @Test
+    void matchesDocumentsToCategoryAndPreviewsConditionalRequirements() throws Exception {
+        fx(() -> {
+            var a = new Kategorija(1L, "Visok prosjek ocjena", "", 2L, null, true);
+            var c = new Kategorija(1L, PredlozakKategorije.C.naziv(), "", 3L, null, true);
+            a.setId(5L);
+            c.setId(9L);
+            var form = KonkursForms.documentTemplate(List.of(a, c), 9L);
+            assertEquals(new KonkursForms.DocumentTemplate(9L, PredlozakKategorije.C), form.reader().get());
+            var labels = form.node().lookupAll(".label").stream().map(n -> ((Label) n).getText()).toList();
+            assertTrue(labels.contains("Obavezni (6)"));
+            assertTrue(labels.contains("Uslovni (5)"));
+        });
+    }
+
+    @Test
+    void addsOnlyNewCategoriesWithEnteredQuotas() throws Exception {
+        fx(() -> {
+            var existing = new Kategorija(1L, "Deficitarna zanimanja", null, 3L, null, true);
+            var form = KonkursForms.categoryTemplates(List.of(existing), 12);
+            assertNull(form.node().lookup("#quotaB"));
+            ((TextField) form.node().lookup("#quotaBB1")).setText("2");
+            var quotaC = (TextField) form.node().lookup("#quotaC");
+            var summary = (Label) form.node().lookup("#templateQuota");
+            quotaC.setText("11");
+            assertTrue(summary.getText().contains("Prekoračenje: 1"));
+            quotaC.setText("10");
+            assertTrue(summary.getText().contains("Zbir novih kvota: 12"));
+            assertFalse(summary.getStyleClass().contains("error"));
+            assertEquals(List.of(
+                    new KonkursInputs.Category(PredlozakKategorije.BB1.naziv(), PredlozakKategorije.BB1.opis(),
+                            "2", null, true),
+                    new KonkursInputs.Category(PredlozakKategorije.C.naziv(), PredlozakKategorije.C.opis(),
+                            "10", null, true)), form.reader().get());
+        });
+    }
+
+    @Test
+    void showsSavedCategoryAndUpdatesDescriptionOnStudentSelection() throws Exception {
+        fx(() -> {
+            User user = new User(2, "Test", "Student", "test.student", null, null, true);
+            user.setId(2L);
+            Session.setCurrentUser(new AuthUser(user, Role.STUDENT));
+            var actor = Session.getCurrentUser();
+            var open = competition(1, "Stipendije", "2026/2027", StatusKonkursa.OTVOREN);
+            var student = new Student(2L, LocalDate.of(2006, 1, 1), "Adresa", "Vitez", "Vitez");
+            var bb1 = new Kategorija(1L, PredlozakKategorije.BB1.naziv(), PredlozakKategorije.BB1.opis(),
+                    3L, null, true);
+            bb1.setId(10L);
+            var a = new Kategorija(1L, PredlozakKategorije.A.naziv(), PredlozakKategorije.A.opis(),
+                    5L, new BigDecimal("8.5"), true);
+            a.setId(11L);
+            var applicant = new HouseholdMember(0, "Test Student", HouseholdMember.Relation.STUDENT, 2006,
+                    HouseholdMember.MemberStatus.STUDENT_UCENIK, true, List.of());
+            var draft = new ApplicationDraft(student, new Application(2L, 1L, 11L), List.of(bb1, a),
+                    List.of(applicant), List.of(), Map.of(), Map.of());
+            try (var services = mockConstruction(ApplicationService.class, (service, context) -> {
+                when(service.available(actor)).thenReturn(List.of(open));
+                when(service.open(actor, 1L)).thenReturn(draft);
+            }); var tasks = synchronousTasks()) {
+                var loader = new FXMLLoader(getClass().getResource("/view/application.fxml"));
+                Parent page = loader.load();
+                ThemeManager.apply(new Scene(page, 840, 600));
+                page.applyCss();
+                page.layout();
+                var choice = (ComboBox<?>) loader.getNamespace().get("category");
+                var info = (Label) loader.getNamespace().get("categoryInfo");
+                assertEquals(a.getNaziv(), choice.getValue().toString());
+                assertTrue(info.getText().contains("Minimalni prosjek: 8,5"));
+                choice.getSelectionModel().selectFirst();
+                assertTrue(info.getText().contains("Bez bodovanja"));
+                assertTrue(info.getText().contains("Kvota stipendija: 3"));
+                assertFalse(info.getText().contains("Minimalni prosjek"));
+                checkApplicationSteps(loader);
+            }
+        });
+    }
+
+    private void checkApplicationSteps(FXMLLoader loader) {
+        var nodes = loader.getNamespace();
+        Button next = (Button) nodes.get("next");
+        next.fire();
+        assertTrue(((Label) nodes.get("status")).getText().contains("Ime roditelja"));
+        ((TextField) nodes.get("parent")).setText("Test");
+        ((TextField) nodes.get("phone")).setText("061 123 456");
+        next.fire();
+        var year = (ComboBox<?>) nodes.get("year");
+        assertEquals(List.of(1, 2, 3, 4, 5, 6), year.getItems());
+        for (var id : List.of("university", "faculty", "program")) {
+            ((TextField) nodes.get(id)).setText("Test");
+        }
+        year.getSelectionModel().selectLast();
+        ((ComboBox<?>) nodes.get("cycle")).getSelectionModel().selectFirst();
+        ((TextField) nodes.get("average")).setText("9,2");
+        next.fire();
+        var family = (Parent) nodes.get("family");
+        assertTrue(family.isVisible());
+        Button addIncome = button(family, "Dodaj primanje");
+        addIncome.fire();
+        assertTrue(addIncome.isDisabled());
+        var amount = (TextField) family.lookup(".details .text-field");
+        amount.setText("1200,55");
+        var total = (Label) nodes.get("totalIncome");
+        var average = (Label) nodes.get("averageIncome");
+        assertEquals("1.200,55 KM", total.getText());
+        ((Button) nodes.get("addMember")).fire();
+        assertEquals("600,28 KM", average.getText());
+        button(family, "Ukloni člana").fire();
+        assertEquals(total.getText(), average.getText());
+        amount.setText("-1");
+        assertTrue(((Label) nodes.get("incomeError")).isVisible());
+        button(family, "Ukloni").fire();
+        assertFalse(addIncome.isDisabled());
+        assertEquals("0,00 KM", total.getText());
+    }
+
+    private static Button button(Parent root, String text) {
+        return root.lookupAll(".button").stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private static Konkurs competition(long id, String name, String year, StatusKonkursa status) {
+        Konkurs competition = new Konkurs();
+        competition.setId(id);
+        competition.setNaziv(name);
+        competition.setAkademskaGodina(year);
+        competition.setStatus(status);
+        return competition;
+    }
+}

@@ -54,6 +54,9 @@ public final class DraftRules {
             if (member.birthYear() < 1900 || member.birthYear() > year) {
                 throw new IllegalArgumentException("Godina rođenja mora biti između 1900. i " + year + ".");
             }
+            if (member.incomes().size() > 1) {
+                throw new IllegalArgumentException("Za člana " + member.name() + " ostavite samo jedno primanje.");
+            }
             for (Income income : member.incomes()) {
                 AccountValidation.optional(income.description(), "Opis primanja", 255);
                 BigDecimal amount = income.amount();

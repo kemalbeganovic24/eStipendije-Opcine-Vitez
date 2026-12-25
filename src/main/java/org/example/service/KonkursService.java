@@ -10,6 +10,8 @@ import org.example.dao.ReferenceDao;
 import org.example.dao.ScaleDao;
 import org.example.dao.UserDao;
 import org.example.model.AuthUser;
+import org.example.model.DokumentObrasca;
+import org.example.model.PredlozakKategorije;
 import org.example.model.IzvorBodovanja;
 import org.example.model.Kategorija;
 import org.example.model.KomisijaClan;
@@ -29,6 +31,8 @@ import org.example.util.DateTimes;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -153,6 +157,9 @@ public class KonkursService {
             changes.setId(current.getId());
             changes.setStatus(current.getStatus());
             changes.setIzmijenioKorisnikId(actor.id());
+            if (changes.getBrojStipendija() < current.getBrojStipendija()) {
+                requireQuotaWithinTotal(connection, changes, List.of(), null);
+            }
             if (!competitions.update(connection, changes, StatusKonkursa.NACRT)) {
                 throw new IllegalArgumentException("Konkurs više nije nacrt, izmjena nije moguća.");
             }
@@ -217,15 +224,28 @@ public class KonkursService {
     // ------------------------------------------------------------------ kategorije
 
     public long addCategory(long competitionId, KonkursInputs.Category input) throws SQLException {
+        return addCategories(competitionId, Collections.singletonList(input)).getFirst();
+    }
+
+    /** Sve odabrane kategorije i njihovi audit zapisi spremaju se u jednoj transakciji. */
+    public List<Long> addCategories(long competitionId, List<KonkursInputs.Category> inputs) throws SQLException {
         SessionUser actor = Authorization.require(Role.ADMIN);
-        Kategorija category = KonkursValidation.category(input, competitionId);
+        if (inputs == null || inputs.isEmpty()) {
+            throw new IllegalArgumentException("Unesite kvotu za barem jednu kategoriju.");
+        }
+        List<Kategorija> additions = inputs.stream()
+                .map(input -> KonkursValidation.category(input, competitionId)).toList();
         return write(actor, connection -> {
             Konkurs competition = lockDraft(connection, competitionId);
-            requireQuotaWithinTotal(connection, competition, category, null);
-            long id = categories.insert(connection, category);
-            audit.log(connection, actor.id(), "INSERT", "kategorije_stipendija", id,
-                    "Dodana kategorija „" + category.getNaziv() + "” (konkurs " + competitionId + ")");
-            return id;
+            requireQuotaWithinTotal(connection, competition, additions, null);
+            List<Long> ids = new ArrayList<>();
+            for (Kategorija category : additions) {
+                long id = categories.insert(connection, category);
+                audit.log(connection, actor.id(), "INSERT", "kategorije_stipendija", id,
+                        "Dodana kategorija „" + category.getNaziv() + "” (konkurs " + competitionId + ")");
+                ids.add(id);
+            }
+            return ids;
         });
     }
 
@@ -236,7 +256,7 @@ public class KonkursService {
             Konkurs competition = lockDraft(connection, current.getKonkursId());
             Kategorija changes = KonkursValidation.category(input, current.getKonkursId());
             changes.setId(categoryId);
-            requireQuotaWithinTotal(connection, competition, changes, categoryId);
+            requireQuotaWithinTotal(connection, competition, List.of(changes), categoryId);
             if (!categories.update(connection, changes)) {
                 throw notFound();
             }
@@ -348,6 +368,48 @@ public class KonkursService {
     }
 
     // ------------------------------------------------------------------ zahtijevani dokumenti
+
+    public void applyDocumentTemplate(long competitionId, long categoryId, PredlozakKategorije template)
+            throws SQLException {
+        SessionUser actor = Authorization.require(Role.ADMIN);
+        if (template == null) {
+            throw new IllegalArgumentException("Odaberite obrazac.");
+        }
+        write(actor, connection -> {
+            lockDraft(connection, competitionId);
+            requireCategoryBelongs(connection, categoryId, competitionId);
+            var existing = documents.findRequirementsByCompetitionId(connection, competitionId);
+            Map<String, Integer> types = new LinkedHashMap<>();
+            for (var type : references.findDocumentTypes(connection)) {
+                types.put(type.sifra(), type.id());
+            }
+            int added = 0;
+            for (var document : DokumentObrasca.zaKategoriju(template)) {
+                Integer typeId = types.get(document.name());
+                if (typeId == null) {
+                    typeId = references.insertDocumentType(connection, document.name(), document.naziv());
+                    audit.log(connection, actor.id(), "INSERT", "tipovi_dokumenata", typeId.longValue(),
+                            "Dodan tip dokumenta " + document.name());
+                }
+                var requirement = document.zahtjev(competitionId, categoryId, typeId);
+                // Sačuvaj ručne postavke, uključujući opće zahtjeve i ograničenja po godinama.
+                boolean configured = existing.stream().anyMatch(r ->
+                        (r.getKategorijaId() == null || r.getKategorijaId() == categoryId)
+                        && r.getTipDokumentaId().equals(requirement.getTipDokumentaId())
+                        && r.getOdnosiSeNa() == requirement.getOdnosiSeNa());
+                if (!configured) {
+                    long id = documents.insertRequirement(connection, requirement);
+                    audit.log(connection, actor.id(), "INSERT", "zahtjevi_dokumenata", id,
+                            "Obrazac " + template + ", kategorija " + categoryId + ", dokument " + document.name());
+                    added++;
+                }
+            }
+            if (added == 0) {
+                throw new IllegalArgumentException("Svi tipovi iz obrasca već su podešeni. Provjerite postojeće zahtjeve.");
+            }
+            return null;
+        });
+    }
 
     public long addRequirement(long competitionId, KonkursInputs.Requirement input) throws SQLException {
         SessionUser actor = Authorization.require(Role.ADMIN);
@@ -483,10 +545,14 @@ public class KonkursService {
         }
     }
 
+    public static long activeQuota(List<Kategorija> categories) {
+        return categories.stream().filter(Kategorija::isAktivna).mapToLong(Kategorija::getKvotaStipendija).sum();
+    }
+
     /** Zbir kvota aktivnih kategorija ne smije prelaziti ukupan broj stipendija konkursa. */
-    private void requireQuotaWithinTotal(Connection connection, Konkurs competition, Kategorija candidate,
+    private void requireQuotaWithinTotal(Connection connection, Konkurs competition, List<Kategorija> additions,
                                          Long replacingId) throws SQLException {
-        long sum = candidate.isAktivna() ? candidate.getKvotaStipendija() : 0;
+        long sum = activeQuota(additions);
         for (Kategorija other : categories.findByCompetitionId(connection, competition.getId())) {
             if (other.isAktivna() && !Objects.equals(other.getId(), replacingId)) {
                 sum += other.getKvotaStipendija();

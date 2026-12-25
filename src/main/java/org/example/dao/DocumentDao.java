@@ -4,6 +4,7 @@ import org.example.model.ApplicationDocument;
 import org.example.model.CiklusStudija;
 import org.example.model.DraftDocument;
 import org.example.model.DocumentPreviewEntry;
+import org.example.model.HouseholdMember.IncomeType;
 import org.example.model.OdnosiSeNa;
 import org.example.model.RequiredDocument;
 import org.example.model.StatusDokumenta;
@@ -59,6 +60,55 @@ public final class DocumentDao {
                 DocumentDao::mapRequirement, competitionId);
     }
 
+    // Negativni ključ u nacrtu razlikuje dodatni prilog od službenog zahtjeva s istim ID-jem.
+    // U obje tabele baza i dalje koristi vlastite pozitivne ključeve.
+    public List<RequiredDocument> additionalRequirements(Connection connection, long competitionId) throws SQLException {
+        try {
+            return JdbcQueries.findAll(connection, """
+                    SELECT id, tip_dokumenta_id, obavezan, napomena
+                    FROM dodatni_zahtjevi_nacrta WHERE konkurs_id = ? ORDER BY id
+                    """, row -> {
+                var requirement = new RequiredDocument(competitionId, null, row.getInt("tip_dokumenta_id"),
+                        row.getBoolean("obavezan"), null, null, null, null, OdnosiSeNa.STUDENT,
+                        row.getString("napomena"), true);
+                requirement.setId(-row.getLong("id"));
+                return requirement;
+            }, competitionId);
+        } catch (SQLException error) {
+            // Starije instalacije bez dodatnih priloga.
+            if (error.getErrorCode() == 1146 && "42S02".equals(error.getSQLState())) return List.of();
+            throw error;
+        }
+    }
+
+    public long insertAdditional(Connection connection, ApplicationDocument document, long userId) throws SQLException {
+        return JdbcQueries.insert(connection, """
+                INSERT INTO dodatni_prilozi_nacrta
+                    (prijava_id, zahtjev_dokumenta_id, redni_broj, verzija, pdf_datoteka_id)
+                SELECT p.id, z.id, ?, ?, f.id FROM prijave p
+                JOIN studenti s ON s.id = p.student_id
+                JOIN dodatni_zahtjevi_nacrta z ON z.konkurs_id = p.konkurs_id
+                JOIN pdf_datoteke f ON f.id = ? AND f.postavio_korisnik_id = s.korisnik_id
+                WHERE p.id = ? AND p.status = 'DRAFT' AND z.id = ? AND s.korisnik_id = ?
+                """, document.getRedniBroj(), document.getVerzija(), document.getPdfDatotekaId(),
+                document.getPrijavaId(), -document.getZahtjevDokumentaId(), userId);
+    }
+
+    public long insertIncomeProof(Connection connection, ApplicationDocument document, IncomeType income, long userId)
+            throws SQLException {
+        return JdbcQueries.insert(connection, """
+                INSERT INTO dokazi_primanja_nacrta
+                    (prijava_id, clan_domacinstva_id, vrsta_primanja, redni_broj, verzija, pdf_datoteka_id)
+                SELECT p.id, m.id, ?, ?, ?, f.id FROM prijave p
+                JOIN studenti s ON s.id = p.student_id
+                JOIN clanovi_domacinstva m ON m.prijava_id = p.id
+                JOIN pdf_datoteke f ON f.id = ? AND f.postavio_korisnik_id = s.korisnik_id
+                WHERE p.id = ? AND p.status = 'DRAFT' AND m.id = ? AND s.korisnik_id = ?
+                  AND EXISTS (SELECT 1 FROM primanja_clanova i WHERE i.clan_domacinstva_id = m.id AND i.vrsta_primanja = ?)
+                """, income, document.getRedniBroj(), document.getVerzija(), document.getPdfDatotekaId(),
+                document.getPrijavaId(), document.getClanDomacinstvaId(), userId, income);
+    }
+
     public boolean updateRequirement(Connection connection, RequiredDocument requirement) throws SQLException {
         return JdbcQueries.modify(connection, """
                 UPDATE zahtjevi_dokumenata SET kategorija_id = ?, tip_dokumenta_id = ?, obavezan = ?, godina_od = ?,
@@ -88,16 +138,35 @@ public final class DocumentDao {
     }
 
     public List<DraftDocument> findDraftDocuments(Connection connection, long applicationId) throws SQLException {
+        return findDraftDocuments(connection, applicationId, false);
+    }
+
+    public List<DraftDocument> findDraftDocuments(Connection connection, long applicationId, boolean additional)
+            throws SQLException {
+        return loadVersions(connection, applicationId, additional, false);
+    }
+
+    public List<DraftDocument> findIncomeProofs(Connection connection, long applicationId) throws SQLException {
+        return loadVersions(connection, applicationId, false, true);
+    }
+
+    private List<DraftDocument> loadVersions(Connection connection, long applicationId, boolean additional, boolean income)
+            throws SQLException {
         record VersionRow(DraftDocument.Slot slot, int version, String name, long size, LocalDateTime createdAt,
                           String key, String hash) {}
+        String table = income ? "dokazi_primanja_nacrta" : additional ? "dodatni_prilozi_nacrta" : "dokumenti_prijave";
+        String member = additional ? "NULL" : "d.clan_domacinstva_id";
+        String key = income ? "0 AS zahtjev_dokumenta_id, d.vrsta_primanja" : "d.zahtjev_dokumenta_id";
         var rows = JdbcQueries.findAll(connection, """
-                SELECT d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.redni_broj, d.verzija, d.kreiran_at,
+                SELECT %s, %s AS clan_domacinstva_id, d.redni_broj, d.verzija, d.kreiran_at,
                        f.originalni_naziv, f.velicina_bajta, f.storage_kljuc, f.sha256_hash
-                FROM dokumenti_prijave d JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
+                FROM %s d JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
                 WHERE d.prijava_id = ?
-                ORDER BY d.zahtjev_dokumenta_id, d.subjekt_kljuc, d.redni_broj, d.verzija DESC
-                """, row -> new VersionRow(new DraftDocument.Slot(row.getLong("zahtjev_dokumenta_id"),
-                row.getObject("clan_domacinstva_id", Long.class), row.getInt("redni_broj")),
+                ORDER BY zahtjev_dokumenta_id, clan_domacinstva_id, d.redni_broj, d.verzija DESC
+                """.formatted(key, member, table), row -> new VersionRow(new DraftDocument.Slot(
+                (additional ? -1 : 1) * row.getLong("zahtjev_dokumenta_id"),
+                row.getObject("clan_domacinstva_id", Long.class), row.getInt("redni_broj"),
+                income ? IncomeType.valueOf(row.getString("vrsta_primanja")) : null),
                 row.getInt("verzija"), row.getString("originalni_naziv"), row.getLong("velicina_bajta"),
                 row.getObject("kreiran_at", LocalDateTime.class), row.getString("storage_kljuc"), row.getString("sha256_hash")),
                 applicationId);
@@ -142,18 +211,26 @@ public final class DocumentDao {
     public List<RemovedDocument> removeDraftDocument(Connection connection, long applicationId, DraftDocument.Slot slot,
                                                      long userId) throws SQLException {
         record File(long id, String key) {}
+        boolean additional = slot.requirementId() < 0;
+        boolean income = slot.incomeType() != null;
+        String table = income ? "dokazi_primanja_nacrta" : additional ? "dodatni_prilozi_nacrta" : "dokumenti_prijave";
+        String pending = additional || income ? "" : " AND d.status = 'NA_CEKANJU'";
+        String subject = income ? "d.clan_domacinstva_id" : additional ? "0" : "d.subjekt_kljuc";
+        String key = income ? "d.vrsta_primanja" : "d.zahtjev_dokumenta_id";
         List<File> files = JdbcQueries.findAll(connection, """
-                SELECT f.id, f.storage_kljuc FROM dokumenti_prijave d
+                SELECT f.id, f.storage_kljuc FROM %s d
                 JOIN prijave p ON p.id = d.prijava_id JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
-                WHERE p.id = ? AND p.status = 'DRAFT' AND d.status = 'NA_CEKANJU'
-                  AND d.zahtjev_dokumenta_id = ? AND d.subjekt_kljuc = ?
+                WHERE p.id = ? AND p.status = 'DRAFT'%s
+                  AND %s = ? AND %s = ?
                   AND d.redni_broj = ? AND f.postavio_korisnik_id = ?
                 ORDER BY f.id FOR UPDATE
-                """, row -> new File(row.getLong(1), row.getString(2)), applicationId, slot.requirementId(),
+                """.formatted(table, pending, key, subject), row -> new File(row.getLong(1), row.getString(2)),
+                applicationId, income ? slot.incomeType().name() : Math.abs(slot.requirementId()),
                 slot.memberKey() == null ? 0L : slot.memberKey(), slot.number(), userId);
         List<RemovedDocument> removed = new ArrayList<>();
         for (File file : files) {
-            if (!JdbcQueries.modify(connection, """
+            if (!JdbcQueries.modify(connection, additional || income ?
+                    "DELETE FROM " + table + " WHERE prijava_id = ? AND pdf_datoteka_id = ?" : """
                     DELETE FROM dokumenti_prijave WHERE prijava_id = ? AND pdf_datoteka_id = ? AND status = 'NA_CEKANJU'
                     """, applicationId, file.id())) {
                 throw new SQLException("Prilog je u međuvremenu izmijenjen.");

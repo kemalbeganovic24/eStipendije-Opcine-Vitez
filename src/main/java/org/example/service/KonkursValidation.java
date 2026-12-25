@@ -95,7 +95,7 @@ final class KonkursValidation {
         }
         String name = AccountValidation.required(in.naziv(), "Naziv kategorije", 150);
         String description = AccountValidation.optional(in.opis(), "Opis", 2000);
-        long quota = integer(in.kvota(), "Kvota stipendija", 1, 100_000);
+        long quota = in.parsedQuota();
         BigDecimal minAverage = null;
         if (in.minProsjek() != null && !in.minProsjek().isBlank()) {
             minAverage = decimal(in.minProsjek(), "Minimalni prosjek", new BigDecimal("1.00"),

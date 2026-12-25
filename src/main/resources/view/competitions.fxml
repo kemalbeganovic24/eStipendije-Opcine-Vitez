@@ -16,6 +16,22 @@
         </HBox>
         <Label fx:id="status" styleClass="status-message" wrapText="true" maxWidth="Infinity"
                visible="false" managed="false"/>
+        <HBox alignment="BOTTOM_LEFT" spacing="10">
+            <VBox spacing="4" HBox.hgrow="ALWAYS">
+                <Label text="Pretraga" styleClass="field-label"/>
+                <TextField fx:id="searchField" promptText="Naziv ili godina"
+                           accessibleText="Pretraga po nazivu ili akademskoj godini"/>
+            </VBox>
+            <VBox spacing="4">
+                <Label text="Status" styleClass="field-label"/>
+                <ComboBox fx:id="statusFilter" prefWidth="130" accessibleText="Status konkursa"/>
+            </VBox>
+            <VBox spacing="4">
+                <Label text="Akademska godina" styleClass="field-label"/>
+                <ComboBox fx:id="yearFilter" prefWidth="140" accessibleText="Akademska godina"/>
+            </VBox>
+            <Button text="Očisti filtere" minWidth="-Infinity" onAction="#onClearFilters"/>
+        </HBox>
         <HBox alignment="CENTER_LEFT" spacing="7">
             <Button fx:id="editCompetitionButton" text="Uredi osnovne podatke" onAction="#onEditCompetition"/>
             <Button fx:id="deleteCompetitionButton" text="Obriši nacrt" styleClass="danger"
@@ -23,7 +39,11 @@
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="Osvježi" styleClass="quiet" onAction="#onRefresh"/>
         </HBox>
-        <TableView fx:id="competitionsTable" prefHeight="190" minHeight="120"/>
+        <TableView fx:id="competitionsTable" prefHeight="220" minHeight="120">
+            <placeholder>
+                <Label fx:id="emptyList" styleClass="secondary" text="Nema konkursa."/>
+            </placeholder>
+        </TableView>
 
         <VBox fx:id="detail" styleClass="card" spacing="10" visible="false" managed="false">
             <HBox alignment="CENTER_LEFT" spacing="10">
@@ -39,13 +59,19 @@
                 <Tab text="Kategorije">
                     <VBox spacing="8">
                         <padding><Insets top="10"/></padding>
-                        <HBox spacing="7">
-                            <Button fx:id="addCategoryButton" text="Dodaj" onAction="#onAddCategory"/>
+                        <FlowPane hgap="7" vgap="7">
+                            <Button fx:id="addTemplatesButton" text="Dodaj iz obrasca" styleClass="primary"
+                                    onAction="#onAddTemplates"/>
+                            <Button fx:id="addCategoryButton" text="Dodaj ručno" onAction="#onAddCategory"/>
                             <Button fx:id="editCategoryButton" text="Izmijeni" onAction="#onEditCategory"/>
                             <Button fx:id="deleteCategoryButton" text="Obriši" styleClass="danger"
                                     onAction="#onDeleteCategory"/>
-                        </HBox>
-                        <TableView fx:id="categoriesTable" prefHeight="230"/>
+                        </FlowPane>
+                        <Label fx:id="quotaSummary" styleClass="secondary" wrapText="true"/>
+                        <TableView fx:id="categoriesTable" prefHeight="230">
+                            <placeholder><Label text="Konkurs još nema kategorija."/></placeholder>
+                        </TableView>
+                        <Label fx:id="categoryDescription" wrapText="true" maxWidth="Infinity" styleClass="secondary"/>
                     </VBox>
                 </Tab>
                 <Tab text="Kriteriji bodovanja">
@@ -64,13 +90,19 @@
                 <Tab text="Dokumenti">
                     <VBox spacing="8">
                         <padding><Insets top="10"/></padding>
-                        <HBox spacing="7">
+                        <FlowPane hgap="7" vgap="7">
+                            <Button fx:id="documentTemplateButton" text="Dodaj iz obrasca" styleClass="primary"
+                                    onAction="#onDocumentTemplate"/>
                             <Button fx:id="addRequirementButton" text="Dodaj" onAction="#onAddRequirement"/>
                             <Button fx:id="editRequirementButton" text="Izmijeni" onAction="#onEditRequirement"/>
                             <Button fx:id="deleteRequirementButton" text="Obriši" styleClass="danger"
                                     onAction="#onDeleteRequirement"/>
-                        </HBox>
-                        <TableView fx:id="requirementsTable" prefHeight="230"/>
+                        </FlowPane>
+                        <ComboBox fx:id="requirementFilter" maxWidth="Infinity" accessibleText="Dokumenti po kategoriji"/>
+                        <TableView fx:id="requirementsTable" prefHeight="230">
+                            <placeholder><Label text="Nema definisanih zahtjeva za dokumente."/></placeholder>
+                        </TableView>
+                        <Label fx:id="requirementInfo" wrapText="true" maxWidth="Infinity" styleClass="secondary"/>
                     </VBox>
                 </Tab>
                 <Tab text="Komisija">

@@ -19,6 +19,10 @@ public class RequiredDocument {
     private boolean aktivan = true;
     public RequiredDocument() {}
 
+    public boolean isUslovan() {
+        return !obavezan && napomena != null && napomena.startsWith("Uslovno:");
+    }
+
     public RequiredDocument(Long konkursId, Long kategorijaId, Integer tipDokumentaId, boolean obavezan, Integer godinaOd, Integer godinaDo, CiklusStudija ciklusStudija, Long maksimalnoBajta, OdnosiSeNa odnosiSeNa, String napomena, boolean aktivan) {
         this.konkursId = konkursId;
         this.kategorijaId = kategorijaId;

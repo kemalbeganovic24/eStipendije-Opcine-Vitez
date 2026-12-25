@@ -354,7 +354,7 @@ CREATE TABLE clanovi_domacinstva (
   INDEX idx_clan_dom_prijava (prijava_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 16. Jedan clan moze imati vise izvora prihoda (3NF, ne ponavljati kolone).
+-- 16. Član može imati najviše jedno primanje u prijavi.
 CREATE TABLE primanja_clanova (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   clan_domacinstva_id BIGINT UNSIGNED NOT NULL,
@@ -364,7 +364,7 @@ CREATE TABLE primanja_clanova (
   CONSTRAINT fk_primanja_clan FOREIGN KEY (clan_domacinstva_id) REFERENCES clanovi_domacinstva(id)
     ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT chk_primanja_iznos CHECK (mjesecni_iznos >= 0),
-  INDEX idx_primanja_clan (clan_domacinstva_id)
+  UNIQUE KEY uq_primanja_clan (clan_domacinstva_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 17. Dokazive posebne cinjenice (invaliditet, boracki status, nagrade...).
@@ -454,6 +454,48 @@ CREATE TABLE dokumenti_prijave (
   ),
   INDEX idx_dok_prijava_status (prijava_id, status),
   INDEX idx_dok_zahtjev_status (zahtjev_dokumenta_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Dodatni prilozi nacrta odvojeni su od službenih zahtjeva zaključanog konkursa.
+CREATE TABLE IF NOT EXISTS dodatni_zahtjevi_nacrta (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  konkurs_id BIGINT UNSIGNED NOT NULL,
+  tip_dokumenta_id SMALLINT UNSIGNED NOT NULL,
+  obavezan BOOLEAN NOT NULL,
+  napomena VARCHAR(255) NOT NULL,
+  UNIQUE (konkurs_id, tip_dokumenta_id),
+  FOREIGN KEY (konkurs_id) REFERENCES konkursi(id),
+  FOREIGN KEY (tip_dokumenta_id) REFERENCES tipovi_dokumenata(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS dodatni_prilozi_nacrta (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  prijava_id BIGINT UNSIGNED NOT NULL,
+  zahtjev_dokumenta_id BIGINT UNSIGNED NOT NULL,
+  redni_broj SMALLINT UNSIGNED NOT NULL CHECK (redni_broj >= 1),
+  verzija SMALLINT UNSIGNED NOT NULL CHECK (verzija >= 1),
+  pdf_datoteka_id BIGINT UNSIGNED NOT NULL UNIQUE,
+  kreiran_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  UNIQUE (prijava_id, zahtjev_dokumenta_id, redni_broj, verzija),
+  FOREIGN KEY (prijava_id) REFERENCES prijave(id),
+  FOREIGN KEY (zahtjev_dokumenta_id) REFERENCES dodatni_zahtjevi_nacrta(id),
+  FOREIGN KEY (pdf_datoteka_id) REFERENCES pdf_datoteke(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Dokaz je vezan za člana i vrstu primanja, ne za promjenjivi red primanja.
+CREATE TABLE IF NOT EXISTS dokazi_primanja_nacrta (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  prijava_id BIGINT UNSIGNED NOT NULL,
+  clan_domacinstva_id BIGINT UNSIGNED NOT NULL,
+  vrsta_primanja ENUM('PLATA','PENZIJA','SOCIJALNA_POMOC','HONORAR','OSTALO') NOT NULL,
+  redni_broj SMALLINT UNSIGNED NOT NULL CHECK (redni_broj >= 1),
+  verzija SMALLINT UNSIGNED NOT NULL CHECK (verzija >= 1),
+  pdf_datoteka_id BIGINT UNSIGNED NOT NULL UNIQUE,
+  kreiran_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  UNIQUE (prijava_id, clan_domacinstva_id, vrsta_primanja, redni_broj, verzija),
+  FOREIGN KEY (prijava_id) REFERENCES prijave(id),
+  FOREIGN KEY (clan_domacinstva_id) REFERENCES clanovi_domacinstva(id),
+  FOREIGN KEY (pdf_datoteka_id) REFERENCES pdf_datoteke(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 20. Jedan trenutno odgovorni clan komisije po prijavi.
@@ -817,6 +859,10 @@ INSERT INTO izvori_bodovanja
 INSERT INTO tipovi_dokumenata (sifra,naziv,opis) VALUES
  ('CIPS','Uvjerenje o prebivalistu (CIPS)',NULL),
  ('LICNA_KARTA','Kopija licne karte',NULL),
+ ('PRIJAVNI_OBRAZAC','Popunjen i potpisan prijavni obrazac',NULL),
+ ('ZIRO_RACUN','Žiro račun otvoren u banci u BiH (KM)',NULL),
+ ('PORODICA_POGINULOG_BRANIOCA','Potvrda o pripadnosti porodici poginulih branilaca i šehida',NULL),
+ ('DEMOBILISANI_BRANILAC','Potvrda o statusu demobilisanog branioca',NULL),
  ('POTVRDA_STUDIRANJA','Potvrda o redovnom studiranju','Prvi upis godine, bez obnavljanja'),
  ('UVJERENJE_OCJENE','Uvjerenje o polozenim ispitima i prosjeku','Studenti druge i visih godina'),
  ('SVJEDOCANSTVO','Svjedocanstvo razreda srednje skole','Vise razreda: redni_broj 1..4'),

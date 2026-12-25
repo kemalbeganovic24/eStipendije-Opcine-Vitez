@@ -24,19 +24,26 @@ public record DraftDocument(Slot slot, String name, int version, long sizeBytes,
     }
 
     /** Svaki PDF za isti zahtjev i osobu ima zaseban redni broj i niz verzija. */
-    public record Slot(long requirementId, Long memberKey, int number) {
+    public record Slot(long requirementId, Long memberKey, int number, HouseholdMember.IncomeType incomeType) {
+        public Slot(long requirementId, Long memberKey, int number) {
+            this(requirementId, memberKey, number, null);
+        }
+
         public Slot(long requirementId, Long memberKey) {
             this(requirementId, memberKey, 1);
         }
 
         public Slot {
+            if (incomeType != null && (requirementId != 0 || memberKey == null)) {
+                throw new IllegalArgumentException("Dokaz primanja mora pripadati članu domaćinstva.");
+            }
             if (number < 1 || number > 65535) {
                 throw new IllegalArgumentException("Neispravan redni broj priloga.");
             }
         }
 
         public Slot first() {
-            return new Slot(requirementId, memberKey);
+            return new Slot(requirementId, memberKey, 1, incomeType);
         }
     }
 }

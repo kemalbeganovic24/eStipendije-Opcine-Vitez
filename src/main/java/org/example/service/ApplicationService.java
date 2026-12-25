@@ -137,8 +137,10 @@ public class ApplicationService {
         competitions.findForApplication(c, competitionId).filter(k -> DraftRules.open(k, DateTimes.nowUtc()))
                 .orElseThrow(() -> new IllegalArgumentException("Konkurs trenutno nije otvoren za prijave."));
         var options = categories.findByCompetitionId(c, competitionId).stream().filter(Kategorija::isAktivna).toList();
-        var types = references.findDocumentTypes(c).stream().collect(Collectors.toMap(TipDokumenta::id, TipDokumenta::naziv));
-        var requirements = documents.findRequirementsByCompetitionId(c, competitionId);
+        var types = references.findDocumentTypes(c).stream().collect(Collectors.toMap(TipDokumenta::id, type -> type));
+        var requirements = new ArrayList<>(documents.findRequirementsByCompetitionId(c, competitionId));
+        var additional = documents.additionalRequirements(c, competitionId);
+        requirements.addAll(additional);
         Application app = applications.lockForStudent(c, student.getId(), competitionId).orElse(null);
         List<HouseholdMember> members = new ArrayList<>();
         Map<Slot, DraftDocument> attached = new HashMap<>();
@@ -155,8 +157,18 @@ public class ApplicationService {
                 throw new IllegalArgumentException("Već ste podnijeli prijavu na ovaj konkurs.");
             }
             members.addAll(households.findByApplication(c, app.getId()));
+            if (members.stream().anyMatch(member -> !member.incomes().isEmpty())) {
+                for (DraftDocument file : documents.findIncomeProofs(c, app.getId())) {
+                    attached.put(file.slot(), file);
+                }
+            }
             for (DraftDocument file : documents.findDraftDocuments(c, app.getId())) {
                 attached.put(file.slot(), file);
+            }
+            if (!additional.isEmpty()) {
+                for (DraftDocument file : documents.findDraftDocuments(c, app.getId(), true)) {
+                    attached.put(file.slot(), file);
+                }
             }
         }
         if (members.stream().noneMatch(HouseholdMember::applicant)) {
@@ -178,9 +190,9 @@ public class ApplicationService {
             throw new IllegalArgumentException("Odaberite aktivnu kategoriju ovog konkursa.");
         }
         Contact contact = input.contact().validated();
-        Studies studies = input.studies().validated(false);
+        Studies studies = input.studies().validated();
         DraftRules.validateHousehold(input.members());
-        var slots = DraftRules.applicable(current.requirements(), input.categoryId(), studies, input.members());
+        var slots = current.applicable(input.categoryId(), studies, input.members());
         if (!Collections.disjoint(input.uploads().keySet(), input.removals())
                 || input.uploads().keySet().stream().anyMatch(s -> !slots.containsKey(s.first()))
                 || !current.documents().keySet().containsAll(input.removals())
@@ -240,8 +252,12 @@ public class ApplicationService {
             document.setRedniBroj(slot.number());
             document.setVerzija(version);
             // Zamjena uvijek dobija novi red i novi PDF. Prethodni red zadržava svoj status i datoteku.
-            long documentId = documents.insert(c, document);
-            audit.log(c, actor.id(), "INSERT", "dokumenti_prijave", documentId,
+            boolean additional = slot.requirementId() < 0;
+            boolean income = slot.incomeType() != null;
+            long documentId = income ? documents.insertIncomeProof(c, document, slot.incomeType(), actor.id())
+                    : additional ? documents.insertAdditional(c, document, actor.id()) : documents.insert(c, document);
+            String entity = income ? "dokazi_primanja_nacrta" : additional ? "dodatni_prilozi_nacrta" : "dokumenti_prijave";
+            audit.log(c, actor.id(), "INSERT", entity, documentId,
                     "Priložen PDF uz prijavu " + document.getPrijavaId() + ", verzija " + document.getVerzija());
         }
     }
