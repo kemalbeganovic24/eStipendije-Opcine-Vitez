@@ -80,6 +80,7 @@ public class ApplicationController {
     @FXML private Button back;
     @FXML private Button next;
     @FXML private Button save;
+    @FXML private Button submit;
 
     private final ApplicationService service = new ApplicationService();
     private SessionUser actor;
@@ -233,9 +234,8 @@ public class ApplicationController {
         boolean last = step == pages.size() - 1;
         show(back, step > 0);
         show(next, !last);
-        save.getStyleClass().remove("primary");
+        show(submit, last);
         if (last) {
-            save.getStyleClass().add("primary");
             files.display(categoryId(), studies(), household());
         } else if (step == 1) {
             var grade = category.getValue().value().getMinProsjek();
@@ -347,6 +347,40 @@ public class ApplicationController {
             });
         } catch (IllegalArgumentException error) {
             if (validating != step) showStep(validating);
+            AccountTask.message(status, error.getMessage(), true);
+        }
+    }
+    @FXML
+    private void onSubmit() {
+        try {
+            var app = draft.application();
+            Changes input = new Changes(app.getKonkursId(), categoryId(), app.getId(), app.getAzuriranAt(),
+                    draft.student().getAzuriranAt(), contact().validated(), studies().validated(),
+                    household(), files.uploads(), files.removals());
+            DraftRules.validateHousehold(input.members());
+            ButtonType confirm = new ButtonType("Podnesi", ButtonBar.ButtonData.OK_DONE);
+            Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                    "Nakon podnošenja prijavu više nećete moći mijenjati.",
+                    confirm, new ButtonType("Odustani", ButtonBar.ButtonData.CANCEL_CLOSE));
+            alert.initOwner(screen.getScene().getWindow());
+            alert.setHeaderText("Podnijeti prijavu?");
+            alert.setTitle("Podnošenje prijave");
+            ThemeManager.apply(alert.getDialogPane());
+            if (alert.showAndWait().orElse(null) != confirm) {
+                return;
+            }
+            AccountTask.run(screen, status, () -> {
+                service.save(actor, input);
+                return service.submit(actor, input.competitionId());
+            }, submitted -> {
+                restoring = true;
+                competition.setValue(null);
+                competition.getItems().removeIf(item -> item.value().getId().equals(input.competitionId()));
+                restoring = false;
+                reset();
+                AccountTask.success(status, "Prijava je podnesena. Broj protokola: " + submitted.getBrojProtokola());
+            });
+        } catch (IllegalArgumentException error) {
             AccountTask.message(status, error.getMessage(), true);
         }
     }

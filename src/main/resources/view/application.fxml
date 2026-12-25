@@ -154,6 +154,7 @@
         <Label text="* Obavezna polja" styleClass="secondary" visible="${next.visible}" managed="${next.visible}"/>
         <Region HBox.hgrow="ALWAYS"/>
         <Button fx:id="save" text="Sačuvaj nacrt" onAction="#onSave"/>
+        <Button fx:id="submit" text="Podnesi prijavu" styleClass="primary" onAction="#onSubmit"/>
         <Button fx:id="next" text="Dalje" styleClass="primary" onAction="#onNext"/>
     </HBox>
 </VBox>

@@ -104,6 +104,46 @@ public class ApplicationService {
         }
     }
 
+    /** VES-110: nacrt prelazi u PODNESENA; broj protokola izdaje baza. */
+    public Application submit(SessionUser actor, long competitionId) throws SQLException {
+        requireStudent(actor);
+        return AccountTransaction.execute(c -> {
+            ApplicationDraft current = load(c, actor, competitionId);
+            Application app = current.application();
+            if (app.getId() == null) {
+                throw new IllegalArgumentException("Prvo sačuvajte nacrt prijave.");
+            }
+            Kategorija category = current.categories().stream()
+                    .filter(k -> Objects.equals(k.getId(), app.getKategorijaId())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Odaberite aktivnu kategoriju i sačuvajte nacrt."));
+            Studies studies = new Studies(app.getUniverzitetSnapshot(), app.getFakultetSnapshot(),
+                    app.getSmjerSnapshot(), app.getCiklusStudijaSnapshot(), app.getGodinaStudijaSnapshot(),
+                    app.getProsjekOcjenaSnapshot()).validated();
+            DraftRules.validateHousehold(current.members());
+            DraftRules.requireAverage(category, studies.average());
+            var missing = DraftRules.missingDocuments(
+                    current.applicable(category.getId(), studies, current.members()), current.documents());
+            if (!missing.isEmpty()) {
+                throw new IllegalArgumentException("Nedostaju obavezni prilozi (" + missing.size()
+                        + "). Priložite sve obavezne PDF-ove prije podnošenja.");
+            }
+            try {
+                if (!applications.updateStatus(c, app.getId(), StatusPrijave.DRAFT, StatusPrijave.PODNESENA)) {
+                    throw new IllegalArgumentException("Prijava se više ne može podnijeti.");
+                }
+            } catch (SQLException error) {
+                if ("45000".equals(error.getSQLState())) {
+                    throw new IllegalArgumentException("Prijava nije podnesena: " + error.getMessage(), error);
+                }
+                throw error;
+            }
+            var submitted = applications.findById(c, app.getId()).orElseThrow();
+            audit.log(c, actor.id(), "STATUS_CHANGE", "prijave", app.getId(),
+                    "Prijava podnesena (DRAFT -> PODNESENA), protokol " + submitted.getBrojProtokola());
+            return submitted;
+        }, actor, connections);
+    }
+
     // Provjeravamo sadržaj priloga izvan transakcije, bez zaključanih redova u bazi.
     private ApplicationDraft verifyDocuments(SessionUser actor, ApplicationDraft draft, DraftFiles files) {
         if (draft.documents().isEmpty()) {
