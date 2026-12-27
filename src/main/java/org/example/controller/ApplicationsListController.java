@@ -123,8 +123,7 @@ public class ApplicationsListController {
 
             String date = application.getVrijemeZaprimanja() == null
                     ? ""
-                    : application.getVrijemeZaprimanja()
-                    .format(DATE_FORMAT);
+                    : org.example.util.DateTimes.formatDateTime(application.getVrijemeZaprimanja());
 
             return new javafx.beans.property.SimpleStringProperty(date);
         });

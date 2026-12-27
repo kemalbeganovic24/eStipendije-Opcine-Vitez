@@ -32,6 +32,7 @@ public class MainController {
     @FXML private Button competitionsItem;
     @FXML private Button applicationItem;
     @FXML private Button applicationsListItem;
+    @FXML private Button rankingItem;
 
     private final AuthService authService = new AuthService();
     private Button activeItem;
@@ -54,6 +55,8 @@ public class MainController {
         applicationItem.setVisible(canApply);
         applicationItem.setManaged(canApply);
 
+
+
         boolean isAdmin = user.role() == Role.ADMIN;
         usersItem.setVisible(isAdmin);
         usersItem.setManaged(isAdmin);
@@ -65,6 +68,8 @@ public class MainController {
         applicationsListItem.setVisible(canReview);
         applicationsListItem.setManaged(canReview);
         if (user.role() == Role.KOMISIJA) applicationsListItem.setText("Dodijeljene prijave");
+        rankingItem.setVisible(canReview);
+        rankingItem.setManaged(canReview);
 
         boolean isStudent = user.role() == Role.STUDENT;
         candidateItem.setVisible(isStudent);
@@ -97,6 +102,14 @@ public class MainController {
     private void onCompetitions() {
         if (Session.getCurrentUser().role() == Role.ADMIN) {
             loadPage(competitionsItem, "competitions.fxml");
+        }
+    }
+
+    @FXML
+    private void onRanking() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && (user.role() == Role.ADMIN || user.role() == Role.KOMISIJA)) {
+            loadPage(rankingItem, "ranking.fxml");
         }
     }
 

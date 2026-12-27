@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -164,11 +165,11 @@ public final class DocumentDao {
                 WHERE d.prijava_id = ?
                 ORDER BY zahtjev_dokumenta_id, clan_domacinstva_id, d.redni_broj, d.verzija DESC
                 """.formatted(key, member, table), row -> new VersionRow(new DraftDocument.Slot(
-                (additional ? -1 : 1) * row.getLong("zahtjev_dokumenta_id"),
-                row.getObject("clan_domacinstva_id", Long.class), row.getInt("redni_broj"),
-                income ? IncomeType.valueOf(row.getString("vrsta_primanja")) : null),
-                row.getInt("verzija"), row.getString("originalni_naziv"), row.getLong("velicina_bajta"),
-                row.getObject("kreiran_at", LocalDateTime.class), row.getString("storage_kljuc"), row.getString("sha256_hash")),
+                        (additional ? -1 : 1) * row.getLong("zahtjev_dokumenta_id"),
+                        row.getObject("clan_domacinstva_id", Long.class), row.getInt("redni_broj"),
+                        income ? IncomeType.valueOf(row.getString("vrsta_primanja")) : null),
+                        row.getInt("verzija"), row.getString("originalni_naziv"), row.getLong("velicina_bajta"),
+                        row.getObject("kreiran_at", LocalDateTime.class), row.getString("storage_kljuc"), row.getString("sha256_hash")),
                 applicationId);
 
         var bySlot = rows.stream().collect(Collectors.groupingBy(VersionRow::slot, LinkedHashMap::new, Collectors.toList()));
@@ -182,8 +183,21 @@ public final class DocumentDao {
         }).toList();
     }
 
+    /** Prilozi iz tabela za nacrt nemaju red u dokumenti_prijave pa dobijaju negativne sintetičke ID-eve. */
+    public static final long ADDITIONAL_OFFSET = 1_000_000_000L;
+
+    public static long previewRowId(long documentId) {
+        long value = Math.abs(documentId);
+        return value > ADDITIONAL_OFFSET ? value - ADDITIONAL_OFFSET : value;
+    }
+
+    public static String previewEntity(long documentId) {
+        if (documentId > 0) return "dokumenti_prijave";
+        return Math.abs(documentId) > ADDITIONAL_OFFSET ? "dodatni_prilozi_nacrta" : "dokazi_primanja_nacrta";
+    }
+
     public List<DocumentPreviewEntry> findPreviewEntries(Connection connection, long applicationId) throws SQLException {
-        return JdbcQueries.findAll(connection, """
+        List<DocumentPreviewEntry> entries = new ArrayList<>(JdbcQueries.findAll(connection, """
                 SELECT d.id, t.naziv AS tip, f.originalni_naziv, f.velicina_bajta,
                        d.verzija, f.postavljeno_at, d.status, d.napomena_komisije
                 FROM dokumenti_prijave d
@@ -196,7 +210,62 @@ public final class DocumentDao {
                 row.getString("originalni_naziv"), row.getLong("velicina_bajta"), row.getInt("verzija"),
                 row.getObject("postavljeno_at", LocalDateTime.class),
                 JdbcQueries.readEnum(row, "status", StatusDokumenta.class),
-                row.getString("napomena_komisije")), applicationId);
+                row.getString("napomena_komisije")), applicationId));
+        try {
+            entries.addAll(JdbcQueries.findAll(connection, """
+                    SELECT a.id, t.naziv AS tip, f.originalni_naziv, f.velicina_bajta, a.verzija, f.postavljeno_at
+                    FROM dodatni_prilozi_nacrta a
+                    JOIN pdf_datoteke f ON f.id = a.pdf_datoteka_id
+                    JOIN dodatni_zahtjevi_nacrta z ON z.id = a.zahtjev_dokumenta_id
+                    JOIN tipovi_dokumenata t ON t.id = z.tip_dokumenta_id
+                    WHERE a.prijava_id = ? ORDER BY a.zahtjev_dokumenta_id, a.redni_broj, a.verzija DESC
+                    """, row -> new DocumentPreviewEntry(-(ADDITIONAL_OFFSET + row.getLong("id")),
+                            "Dodatni prilog: " + row.getString("tip"), row.getString("originalni_naziv"),
+                            row.getLong("velicina_bajta"), row.getInt("verzija"),
+                            row.getObject("postavljeno_at", LocalDateTime.class), StatusDokumenta.NA_CEKANJU, null),
+                    applicationId));
+            entries.addAll(JdbcQueries.findAll(connection, """
+                    SELECT i.id, i.vrsta_primanja, m.ime_prezime, f.originalni_naziv, f.velicina_bajta, i.verzija,
+                           f.postavljeno_at
+                    FROM dokazi_primanja_nacrta i
+                    JOIN pdf_datoteke f ON f.id = i.pdf_datoteka_id
+                    JOIN clanovi_domacinstva m ON m.id = i.clan_domacinstva_id
+                    WHERE i.prijava_id = ? ORDER BY i.clan_domacinstva_id, i.vrsta_primanja, i.redni_broj, i.verzija DESC
+                    """, row -> new DocumentPreviewEntry(-row.getLong("id"),
+                            "Dokaz primanja (" + incomeLabel(row.getString("vrsta_primanja")) + "): "
+                                    + row.getString("ime_prezime"), row.getString("originalni_naziv"),
+                            row.getLong("velicina_bajta"), row.getInt("verzija"),
+                            row.getObject("postavljeno_at", LocalDateTime.class), StatusDokumenta.NA_CEKANJU, null),
+                    applicationId));
+        } catch (SQLException error) {
+            // Starije instalacije bez tabela za nacrt.
+            if (!(error.getErrorCode() == 1146 && "42S02".equals(error.getSQLState()))) throw error;
+        }
+        return entries;
+    }
+
+    private static String incomeLabel(String type) {
+        return switch (type) {
+            case "PLATA" -> "plata";
+            case "PENZIJA" -> "penzija";
+            case "SOCIJALNA_POMOC" -> "socijalna pomoć";
+            case "HONORAR" -> "honorar";
+            default -> "ostalo";
+        };
+    }
+
+    /** PDF za pregled: službeni dokument (ID > 0) ili prilog iz tabela za nacrt (ID < 0). */
+    public Optional<Long> findPreviewPdfId(Connection connection, long applicationId, long documentId)
+            throws SQLException {
+        if (documentId > 0) {
+            return findById(connection, documentId)
+                    .filter(d -> Objects.equals(d.getPrijavaId(), applicationId))
+                    .map(ApplicationDocument::getPdfDatotekaId);
+        }
+        String table = previewEntity(documentId);
+        return JdbcQueries.findOne(connection,
+                "SELECT pdf_datoteka_id FROM " + table + " WHERE id = ? AND prijava_id = ?",
+                row -> row.getLong(1), previewRowId(documentId), applicationId);
     }
 
     public List<ApplicationDocument> findByApplicationId(Connection connection, long applicationId) throws SQLException {

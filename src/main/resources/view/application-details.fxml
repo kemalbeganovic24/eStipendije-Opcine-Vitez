@@ -330,6 +330,31 @@
                    maxWidth="Infinity" visible="false" managed="false"/>
         </VBox>
 
+        <!-- BODOVANJE -->
+        <VBox spacing="12" styleClass="card">
+            <HBox alignment="CENTER_LEFT" spacing="10">
+                <Label text="Bodovanje" styleClass="section-title"/>
+                <Label fx:id="scoreTotalLabel" text="Nije izračunato" styleClass="badge"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="calculateButton" text="Izračunaj bodove" styleClass="primary"
+                        onAction="#onCalculateScores"/>
+            </HBox>
+            <Label fx:id="scoreStatusMessage" styleClass="status-message" wrapText="true"
+                   maxWidth="Infinity" visible="false" managed="false"/>
+            <TableView fx:id="scoreTable" prefHeight="190" minHeight="120">
+                <placeholder>
+                    <Label text="Bodovi još nisu izračunati."/>
+                </placeholder>
+                <columns>
+                    <TableColumn fx:id="scoreCriterionColumn" text="Kriterij" prefWidth="280"/>
+                    <TableColumn fx:id="scoreMaxColumn" text="Najviše" prefWidth="90"/>
+                    <TableColumn fx:id="scoreAutoColumn" text="Automatski" prefWidth="110"/>
+                    <TableColumn fx:id="scoreFinalColumn" text="Konačno" prefWidth="100"/>
+                    <TableColumn fx:id="scoreManualColumn" text="Korekcija" prefWidth="100"/>
+                </columns>
+            </TableView>
+        </VBox>
+
         <!-- NAPOMENA -->
         <VBox spacing="8" styleClass="card">
             <Label text="Napomena uz prijavu"

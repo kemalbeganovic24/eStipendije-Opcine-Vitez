@@ -27,6 +27,8 @@
                     onAction="#onCompetitions"/>
             <Button fx:id="applicationsListItem" text="Lista prijava" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onApplicationsList"/>
+            <Button fx:id="rankingItem" text="Rang-liste" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onRanking"/>
             <Button fx:id="candidateItem" text="Podaci kandidata" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onCandidate"/>
             <Button fx:id="profileItem" text="Moj profil" styleClass="sidebar-item" maxWidth="Infinity"
