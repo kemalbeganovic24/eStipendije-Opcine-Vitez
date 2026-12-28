@@ -80,8 +80,11 @@ class CommitteeCompetitionScreenIntegrationTest {
             app.setStatus(StatusPrijave.PODNESENA);
             var candidate = new User(3, "Test", "Student", "student", null, null, true);
             candidate.setId(101L);
-            var detail = new ApplicationDetailsService.ApplicationDetails(app, new Student(),
-                    new AuthUser(candidate, Role.STUDENT), contest(10, StatusKonkursa.OTVOREN), List.of(), List.of());
+            var detail = new ApplicationDetailsService.ApplicationDetails(
+                    app, new Student(),
+                    new AuthUser(candidate, Role.STUDENT),
+                    contest(10, StatusKonkursa.OTVOREN),
+                    List.of(), List.of(), false);
             try (var details = mockConstruction(ApplicationDetailsService.class, (service, context) ->
                         when(service.getAssignedDetails(actor, 1L)).thenReturn(detail));
                  var scoring = mockConstruction(ScoringService.class, (service, context) ->
