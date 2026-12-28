@@ -18,6 +18,7 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.example.model.DocumentPreviewEntry;
@@ -28,6 +29,11 @@ import org.example.service.PdfValidation;
 import org.example.util.InactivityMonitor;
 import org.example.util.Session;
 import org.example.util.ThemeManager;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.sql.SQLException;
+import java.util.Locale;
 
 /** Zajednički JavaFX preglednik; ne otvara niti izvršava aktivni sadržaj PDF-a. */
 final class DocumentPreviewWindow {
@@ -47,47 +53,69 @@ final class DocumentPreviewWindow {
     private double zoom = INITIAL_ZOOM;
     private enum FitMode { NONE, WIDTH, PAGE }
     private FitMode fit = FitMode.NONE;
-    private final DocumentPreviewService service;
-    private final long applicationId;
-    private final long documentId;
+    @FunctionalInterface
+    interface AccessCheck {
+        void verify() throws SQLException;
+    }
+    private final AccessCheck access;
 
     static void show(Window owner, SessionUser actor, DocumentPreviewEntry entry,
                      DocumentPreview document, DocumentPreview.Raster firstPage,
                      DocumentPreviewService service, long applicationId) {
         if (!Session.isCurrent(actor)) return;
-        new DocumentPreviewWindow(owner, actor, entry, document, firstPage, service, applicationId).stage.show();
+        String metadata = entry.type() + "  •  " + PdfValidation.sizeLabel(entry.sizeBytes())
+                + "  •  Verzija " + entry.version();
+        new DocumentPreviewWindow(owner, actor, entry.name(), metadata, document, firstPage,
+                () -> service.checkAccess(actor, applicationId, entry.id()), null).stage.show();
     }
 
-    private DocumentPreviewWindow(Window owner, SessionUser actor, DocumentPreviewEntry entry,
+    private record Download(String filename, byte[] pdf) {}
+
+    static void showReport(Window owner, SessionUser actor, long id, String candidate, byte[] pdf,
+                           DocumentPreview document, DocumentPreview.Raster firstPage, AccessCheck access) {
+        if (!Session.isCurrent(actor)) return;
+        String metadata = "Prijava br. " + id + "  •  PDF  •  " + PdfValidation.sizeLabel(pdf.length);
+        new DocumentPreviewWindow(owner, actor, candidate, metadata, document, firstPage, access,
+                new Download("Prijava-" + id + ".pdf", pdf)).stage.show();
+    }
+
+    private DocumentPreviewWindow(Window owner, SessionUser actor, String name, String metadata,
                                   DocumentPreview document, DocumentPreview.Raster firstPage,
-                     DocumentPreviewService service, long applicationId) {
+                                  AccessCheck access, Download download) {
         this.actor = actor;
         this.document = document;
-        this.service = service;
-        this.applicationId = applicationId;
-        this.documentId = entry.id();
+        this.access = access;
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
-        stage.setTitle("Pregled dokumenta");
+        stage.setTitle(download == null ? "Pregled dokumenta" : "PDF izvještaj o prijavi");
         stage.setMinWidth(660);
         stage.setMinHeight(480);
 
         root.setPadding(new Insets(18));
-        Label title = new Label(entry.name());
+        Label title = new Label(name);
         title.getStyleClass().add("title");
         title.setWrapText(true);
-        Label meta = new Label(entry.type() + "  •  " + PdfValidation.sizeLabel(entry.sizeBytes())
-                + "  •  Verzija " + entry.version());
+        Label meta = new Label(metadata);
         meta.getStyleClass().add("secondary");
         meta.setWrapText(true);
-        Label verified = new Label("✓  SHA-256 integritet potvrđen");
-        verified.getStyleClass().addAll("status-message", "success");
-
-        VBox heading = new VBox(5, title, meta, verified);
+        VBox heading = new VBox(5, title, meta);
         HBox.setHgrow(heading, Priority.ALWAYS);
         Button close = new Button("Zatvori");
         close.setOnAction(e -> stage.close());
-        var header = new HBox(12, heading, close);
+        var header = new HBox(12, heading);
+        if (download == null) {
+            Label verified = new Label("✓  SHA-256 integritet potvrđen");
+            verified.getStyleClass().addAll("status-message", "success");
+            heading.getChildren().add(verified);
+        } else {
+            fit = FitMode.WIDTH;
+            Button save = new Button("Preuzmi PDF");
+            save.getStyleClass().add("primary");
+            save.setMinWidth(Button.USE_PREF_SIZE);
+            save.setOnAction(e -> saveReport(download));
+            header.getChildren().add(save);
+        }
+        header.getChildren().add(close);
         header.setAlignment(Pos.CENTER_LEFT);
 
         previous.setOnAction(e -> loadPage(page - 1));
@@ -145,14 +173,37 @@ final class DocumentPreviewWindow {
         showPage(0, firstPage);
     }
 
+    private void saveReport(Download download) {
+        if (!Session.isCurrent(actor)) return;
+        var chooser = new FileChooser();
+        chooser.setTitle("Sačuvaj izvještaj o prijavi");
+        chooser.setInitialFileName(download.filename());
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF dokument", "*.pdf"));
+        var file = chooser.showSaveDialog(stage);
+        if (file == null || !stage.isShowing() || !Session.isCurrent(actor)) return;
+        if (!file.getName().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            AccountTask.message(status, "Naziv datoteke mora završavati sa .pdf.", true);
+            return;
+        }
+        AccountTask.run(root, status, () -> {
+            access.verify();
+            try {
+                Files.write(file.toPath(), download.pdf());
+            } catch (IOException e) {
+                throw new IllegalArgumentException("Izvještaj nije sačuvan. Provjerite lokaciju i pokušajte ponovo.", e);
+            }
+            return file.getName();
+        }, name -> AccountTask.success(status, "Izvještaj je sačuvan: " + name));
+    }
+
     private void loadPage(int target) {
         if (document == null || !Session.isCurrent(actor) || target < 0 || target >= document.pageCount()) return;
         var selected = document;
         image.setVisible(false);
         AccountTask.run(root, status, () -> {
-            service.checkAccess(actor, applicationId, documentId);
+            access.verify();
             var raster = selected.render(target, 2.0);
-            service.checkAccess(actor, applicationId, documentId);
+            access.verify();
             return raster;
         }, raster -> {
             if (stage.isShowing() && Session.isCurrent(actor)) showPage(target, raster);

@@ -16,6 +16,7 @@ import javafx.scene.layout.HBox;
 
 import org.example.model.*;
 import org.example.service.ApplicationDetailsService;
+import org.example.service.ApplicationReportPdf;
 import org.example.service.DocumentPreviewService;
 import org.example.service.DocumentReviewService;
 import org.example.service.ScoringService;
@@ -23,6 +24,7 @@ import org.example.service.DocumentPreview;
 import org.example.service.PdfValidation;
 import org.example.util.Session;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -33,6 +35,7 @@ public class ApplicationDetailsController {
     @FXML private Label protocolLabel;
     @FXML private Label statusBadge;
     @FXML private Label statusMessage;
+    @FXML private Button reportButton;
 
     @FXML private Label applicationIdLabel;
     @FXML private Label submissionDateLabel;
@@ -390,6 +393,7 @@ public class ApplicationDetailsController {
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         canReviewDocuments.set(false);
+        reportButton.setDisable(true);
         AccountTask.message(previewStatusMessage, "", false);
 
         AccountTask.run(
@@ -411,6 +415,7 @@ public class ApplicationDetailsController {
         AuthUser account = details.candidateAccount();
 
         protocolNumber = application.getBrojProtokola();
+        reportButton.setDisable(false);
 
         protocolLabel.setText(
                 "Broj protokola: " + value(protocolNumber)
@@ -537,6 +542,30 @@ public class ApplicationDetailsController {
                 : org.example.util.DateTimes.formatDateTime(date);
     }
 
+
+    private record OpenedReport(String candidate, byte[] pdf, OpenedPreview opened) {}
+
+    @FXML
+    private void onPreviewReport() {
+        long id = applicationId;
+        SessionUser actor = Session.getCurrentUser();
+        AccountTask.run(screen, statusMessage, () -> {
+            var report = service.report(actor, id);
+            try {
+                byte[] pdf = ApplicationReportPdf.render(report);
+                var preview = DocumentPreview.forReport(pdf);
+                return new OpenedReport(report.details().candidateAccount().fullName(), pdf,
+                        new OpenedPreview(preview, preview.render(0, 2.0)));
+            } catch (IOException e) {
+                throw new IllegalArgumentException("PDF izvještaj nije moguće pripremiti.", e);
+            }
+        }, report -> {
+            if (screen.getScene() == null || !Session.isCurrent(actor)) return;
+            DocumentPreviewWindow.showReport(screen.getScene().getWindow(), actor, id, report.candidate(),
+                    report.pdf(), report.opened().preview(), report.opened().firstPage(),
+                    () -> service.checkReportAccess(actor, id));
+        });
+    }
 
     @FXML
     private void onRefresh() {

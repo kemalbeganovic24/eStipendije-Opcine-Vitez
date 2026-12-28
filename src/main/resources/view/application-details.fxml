@@ -52,6 +52,9 @@
                     text="Kopiraj broj protokola"
                     onAction="#onCopyProtocol"/>
 
+            <Button fx:id="reportButton" text="Pregledaj PDF izvještaj" styleClass="primary"
+                    disable="true" onAction="#onPreviewReport"/>
+
         </HBox>
 
         <Label fx:id="statusMessage"
