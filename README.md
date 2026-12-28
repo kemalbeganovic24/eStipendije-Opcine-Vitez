@@ -125,6 +125,10 @@ zahtjeve zaključanog konkursa ili ranije podnesene prijave.
 - Rang-liste s pravilima izjednačenja, potvrda i objava
 - Čuvanje verzija rang-lista (preliminarna i konačna)
 
+#### VES-55 – Moje dodijeljene prijave
+
+Član komisije kroz zaseban ekran vidi isključivo svoje neotkazane dodjele za konkurse u kojima je aktivno imenovan. Račun i uloga se provjeravaju u servisu pri svakom učitavanju. Jedan parametrizovan upit vraća samo potrebne kolone i koristi postojeće indekse dodjela i članstva; ne učitava PDF, osjetljive podatke profila ni prijave drugih članova. Ukupan broj, konkursi i filtrirani rezultati potiču iz istog autorizovanog rezultata upita. Filteri obuhvataju konkurs, status prijave, status dodjele i doslovnu pretragu protokola ili tačnog ID-a studenta; osvježi i povratak iz detalja zadržavaju važeće filtere, ali ponovo učitavaju podatke. Neuspjelo osvježavanje ne ostavlja stare redove dostupnim. Detalji, dokumenti i njihove provjere prava koriste postojeću implementaciju VES-138 (i povezane VES zadatke kada se spoje). Ekran ne mijenja statuse, ne raspodjeljuje prijave i ne zahtijeva izmjene baze ili konfiguracije.
+
 ### Izvještaji i ugovori
 - Izvoz rang-lista i izvještaja u PDF (iText / PDFBox) i Excel
 - Generisanje ugovora za stipendiste iz šablona
