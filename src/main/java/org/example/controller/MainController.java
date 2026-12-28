@@ -35,6 +35,8 @@ public class MainController {
     @FXML private Button applicationItem;
     @FXML private Button applicationsListItem;
     @FXML private Button rankingItem;
+    @FXML private Button appealsItem;
+    @FXML private Button myAppealsItem;
 
     private final AuthService authService = new AuthService();
     private Button activeItem;
@@ -77,7 +79,12 @@ public class MainController {
         rankingItem.setVisible(canReview);
         rankingItem.setManaged(canReview);
 
+        appealsItem.setVisible(canReview);
+        appealsItem.setManaged(canReview);
+
         boolean isStudent = user.role() == Role.STUDENT;
+        myAppealsItem.setVisible(isStudent);
+        myAppealsItem.setManaged(isStudent);
         candidateItem.setVisible(isStudent);
         candidateItem.setManaged(isStudent);
 
@@ -123,6 +130,22 @@ public class MainController {
         }
     }
 
+
+    @FXML
+    private void onAppeals() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && (user.role() == Role.ADMIN || user.role() == Role.KOMISIJA)) {
+            loadPage(appealsItem, "appeals.fxml");
+        }
+    }
+
+    @FXML
+    private void onMyAppeals() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.STUDENT) {
+            loadPage(myAppealsItem, "my-appeals.fxml");
+        }
+    }
 
     @FXML
     private void onApplicationsList() {

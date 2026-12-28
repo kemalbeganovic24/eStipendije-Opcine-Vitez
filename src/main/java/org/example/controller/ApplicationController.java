@@ -163,6 +163,8 @@ public class ApplicationController {
     private void showSupplementRequests(List<SupplementRequest> requests) {
         supplementRequests.getChildren().clear();
         supplementPane.setText("Zahtjevi za dopunu (" + requests.size() + ")");
+        supplementPane.getStyleClass().remove("has-requests");
+        if (!requests.isEmpty()) supplementPane.getStyleClass().add("has-requests");
         if (requests.isEmpty()) {
             supplementPane.setExpanded(false);
             supplementRequests.getChildren().add(supplementLabel("Nema neriješenih zahtjeva za dopunu.", "secondary"));
