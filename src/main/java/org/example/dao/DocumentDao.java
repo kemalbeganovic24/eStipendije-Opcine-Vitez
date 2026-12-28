@@ -198,8 +198,17 @@ public final class DocumentDao {
 
     public List<DocumentPreviewEntry> findPreviewEntries(Connection connection, long applicationId) throws SQLException {
         List<DocumentPreviewEntry> entries = new ArrayList<>(JdbcQueries.findAll(connection, """
-                SELECT d.id, t.naziv AS tip, f.originalni_naziv, f.velicina_bajta,
-                       d.verzija, f.postavljeno_at, d.status, d.napomena_komisije
+                SELECT d.id, d.zahtjev_dokumenta_id, d.clan_domacinstva_id, d.redni_broj,
+                       t.naziv AS tip, f.originalni_naziv, f.velicina_bajta,
+                       d.verzija, f.postavljeno_at, d.status, d.napomena_komisije,
+                       d.pregledao_korisnik_id, d.pregledano_at,
+                       NOT EXISTS (
+                           SELECT 1 FROM dokumenti_prijave noviji
+                           WHERE noviji.prijava_id = d.prijava_id
+                             AND noviji.zahtjev_dokumenta_id = d.zahtjev_dokumenta_id
+                             AND noviji.subjekt_kljuc = d.subjekt_kljuc
+                             AND noviji.redni_broj = d.redni_broj AND noviji.verzija > d.verzija
+                       ) AS zadnja_verzija
                 FROM dokumenti_prijave d
                 JOIN pdf_datoteke f ON f.id = d.pdf_datoteka_id
                 JOIN zahtjevi_dokumenata z ON z.id = d.zahtjev_dokumenta_id
@@ -210,10 +219,15 @@ public final class DocumentDao {
                 row.getString("originalni_naziv"), row.getLong("velicina_bajta"), row.getInt("verzija"),
                 row.getObject("postavljeno_at", LocalDateTime.class),
                 JdbcQueries.readEnum(row, "status", StatusDokumenta.class),
-                row.getString("napomena_komisije")), applicationId));
+                row.getString("napomena_komisije"), row.getBoolean("zadnja_verzija"),
+                row.getObject("pregledao_korisnik_id", Long.class),
+                row.getObject("pregledano_at", LocalDateTime.class),
+                new DraftDocument.Slot(row.getLong("zahtjev_dokumenta_id"),
+                        row.getObject("clan_domacinstva_id", Long.class), row.getInt("redni_broj"))), applicationId));
         try {
             entries.addAll(JdbcQueries.findAll(connection, """
-                    SELECT a.id, t.naziv AS tip, f.originalni_naziv, f.velicina_bajta, a.verzija, f.postavljeno_at
+                    SELECT a.id, a.zahtjev_dokumenta_id, a.redni_broj, t.naziv AS tip, f.originalni_naziv,
+                           f.velicina_bajta, a.verzija, f.postavljeno_at
                     FROM dodatni_prilozi_nacrta a
                     JOIN pdf_datoteke f ON f.id = a.pdf_datoteka_id
                     JOIN dodatni_zahtjevi_nacrta z ON z.id = a.zahtjev_dokumenta_id
@@ -222,10 +236,12 @@ public final class DocumentDao {
                     """, row -> new DocumentPreviewEntry(-(ADDITIONAL_OFFSET + row.getLong("id")),
                             "Dodatni prilog: " + row.getString("tip"), row.getString("originalni_naziv"),
                             row.getLong("velicina_bajta"), row.getInt("verzija"),
-                            row.getObject("postavljeno_at", LocalDateTime.class), StatusDokumenta.NA_CEKANJU, null),
+                            row.getObject("postavljeno_at", LocalDateTime.class), StatusDokumenta.NA_CEKANJU, null, false, null, null,
+                            new DraftDocument.Slot(-row.getLong("zahtjev_dokumenta_id"), null, row.getInt("redni_broj"))),
                     applicationId));
             entries.addAll(JdbcQueries.findAll(connection, """
-                    SELECT i.id, i.vrsta_primanja, m.ime_prezime, f.originalni_naziv, f.velicina_bajta, i.verzija,
+                    SELECT i.id, i.clan_domacinstva_id, i.redni_broj, i.vrsta_primanja, m.ime_prezime,
+                           f.originalni_naziv, f.velicina_bajta, i.verzija,
                            f.postavljeno_at
                     FROM dokazi_primanja_nacrta i
                     JOIN pdf_datoteke f ON f.id = i.pdf_datoteka_id
@@ -235,7 +251,9 @@ public final class DocumentDao {
                             "Dokaz primanja (" + incomeLabel(row.getString("vrsta_primanja")) + "): "
                                     + row.getString("ime_prezime"), row.getString("originalni_naziv"),
                             row.getLong("velicina_bajta"), row.getInt("verzija"),
-                            row.getObject("postavljeno_at", LocalDateTime.class), StatusDokumenta.NA_CEKANJU, null),
+                            row.getObject("postavljeno_at", LocalDateTime.class), StatusDokumenta.NA_CEKANJU, null, false, null, null,
+                            new DraftDocument.Slot(0, row.getLong("clan_domacinstva_id"), row.getInt("redni_broj"),
+                                    IncomeType.valueOf(row.getString("vrsta_primanja")))),
                     applicationId));
         } catch (SQLException error) {
             // Starije instalacije bez tabela za nacrt.

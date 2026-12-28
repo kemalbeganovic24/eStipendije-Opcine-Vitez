@@ -29,6 +29,8 @@ public class MainController {
     @FXML private StackPane content;
     @FXML private Node home;
     private Node applicationsListPage;
+    private Node assignedApplicationsPage;
+    private AssignedApplicationsController assignedApplicationsController;
     @FXML private Button competitionsItem;
     @FXML private Button applicationItem;
     @FXML private Button applicationsListItem;
@@ -67,7 +69,10 @@ public class MainController {
         boolean canReview = isAdmin || user.role() == Role.KOMISIJA;
         applicationsListItem.setVisible(canReview);
         applicationsListItem.setManaged(canReview);
-        if (user.role() == Role.KOMISIJA) applicationsListItem.setText("Dodijeljene prijave");
+        if (user.role() == Role.KOMISIJA) {
+            applicationsListItem.setText("Moje dodijeljene prijave");
+            applicationsListItem.setWrapText(true);
+        }
         rankingItem.setVisible(canReview);
         rankingItem.setManaged(canReview);
 
@@ -122,6 +127,11 @@ public class MainController {
             return;
         }
 
+        if (user.role() == Role.KOMISIJA) {
+            openAssignedApplications();
+            return;
+        }
+
         if (applicationsListPage != null && user.role() == Role.ADMIN) {
             setPage(applicationsListItem, applicationsListPage);
             return;
@@ -148,6 +158,24 @@ public class MainController {
                     "Lista prijava nije dostupna.",
                     true
             );
+        }
+    }
+
+    private void openAssignedApplications() {
+        try {
+            if (assignedApplicationsPage == null) {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/view/assigned-applications.fxml"));
+                Node page = loader.load();
+                AssignedApplicationsController controller = loader.getController();
+                controller.setOnOpenDetails(this::openApplicationDetails);
+                assignedApplicationsPage = page;
+                assignedApplicationsController = controller;
+            }
+            // Preserve filters but re-read permissions, assignments and statuses on every return.
+            assignedApplicationsController.refresh();
+            setPage(applicationsListItem, assignedApplicationsPage);
+        } catch (IOException exception) {
+            AccountTask.message(navigationStatus, "Moje dodijeljene prijave nisu dostupne.", true);
         }
     }
 

@@ -192,9 +192,8 @@ public class ApplicationService {
                         + "). Priložite sve obavezne PDF-ove prije podnošenja.");
             }
             try {
-                if (!applications.updateStatus(c, app.getId(), StatusPrijave.DRAFT, StatusPrijave.PODNESENA)) {
-                    throw new IllegalArgumentException("Prijava se više ne može podnijeti.");
-                }
+                ApplicationStatusService.transition(c, applications, app.getId(),
+                        StatusPrijave.DRAFT, StatusPrijave.PODNESENA);
             } catch (SQLException error) {
                 if ("45000".equals(error.getSQLState())) {
                     throw new IllegalArgumentException("Prijava nije podnesena: " + error.getMessage(), error);

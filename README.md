@@ -125,6 +125,10 @@ zahtjeve zaključanog konkursa ili ranije podnesene prijave.
 - Rang-liste s pravilima izjednačenja, potvrda i objava
 - Čuvanje verzija rang-lista (preliminarna i konačna)
 
+#### VES-55 – Moje dodijeljene prijave
+
+Član komisije kroz zaseban ekran vidi isključivo svoje neotkazane dodjele za konkurse u kojima je aktivno imenovan. Račun i uloga se provjeravaju u servisu pri svakom učitavanju. Jedan parametrizovan upit vraća samo potrebne kolone i koristi postojeće indekse dodjela i članstva; ne učitava PDF, osjetljive podatke profila ni prijave drugih članova. Ukupan broj, konkursi i filtrirani rezultati potiču iz istog autorizovanog rezultata upita. Filteri obuhvataju konkurs, status prijave, status dodjele i doslovnu pretragu protokola ili tačnog ID-a studenta; osvježi i povratak iz detalja zadržavaju važeće filtere, ali ponovo učitavaju podatke. Neuspjelo osvježavanje ne ostavlja stare redove dostupnim. Detalji, dokumenti i njihove provjere prava koriste postojeću implementaciju VES-138 (i povezane VES zadatke kada se spoje). Ekran ne mijenja statuse, ne raspodjeljuje prijave i ne zahtijeva izmjene baze ili konfiguracije.
+
 ### Izvještaji i ugovori
 - Izvoz rang-lista i izvještaja u PDF (iText / PDFBox) i Excel
 - Generisanje ugovora za stipendiste iz šablona
@@ -153,6 +157,37 @@ zahtjeve zaključanog konkursa ili ranije podnesene prijave.
 
 ### Statusi prijave
 DRAFT, PODNESENA, U_PROVJERI, DOPUNA_TRAŽENA, PROVJERENA, BODOVANA, NA_RANG_LISTI, ODOBRENA, ODBIJENA, ŽALBA, KONAČNA, POVUČENA
+
+#### VES-53 — Dozvoljeni prelazi statusa
+
+Centralna pravila su definisana u `StatusPrijave` i dostupna kroz
+`ApplicationStatusService`. Nazivi u kodu i bazi ostaju nepromijenjeni.
+
+| Trenutni status | Dozvoljeni sljedeći statusi |
+|---|---|
+| DRAFT | PODNESENA |
+| PODNESENA | U_PROVJERI, DOPUNA_TRAZENA, POVUCENA |
+| U_PROVJERI | PROVJERENA, DOPUNA_TRAZENA |
+| DOPUNA_TRAZENA | U_PROVJERI, POVUCENA |
+| PROVJERENA | BODOVANA, DOPUNA_TRAZENA |
+| BODOVANA | NA_RANG_LISTI |
+| NA_RANG_LISTI | ZALBA, ODOBRENA, ODBIJENA |
+| ZALBA | NA_RANG_LISTI |
+| ODOBRENA | KONACNA |
+| ODBIJENA | KONACNA |
+| KONACNA | — (završno stanje) |
+| POVUCENA | — (završno stanje) |
+
+Direktni prelazi iz PODNESENA i PROVJERENA u DOPUNA_TRAZENA
+zadržani su radi kompatibilnosti s postojećim triggerom pregleda dokumenata.
+Ovo su strukturna pravila; ovlaštenja, rokovi, obavezni dokumenti i drugi
+poslovni preduslovi i dalje se provjeravaju u namjenskim servisima.
+Prelaz u POVUCENA ne znači automatsko povlačenje po isteku roka.
+DAO odbija nedozvoljene prelaze i koristi očekivani trenutni status u
+uslovu UPDATE-a radi zaštite od zastarjelih izmjena. Podnošenje prijave
+koristi centralni servis u postojećoj transakciji, uz postojeći audit i
+generisanje protokola. Nema izmjena sheme ili SQL triggera; direktni SQL
+izvan aplikacije nije obuhvaćen ovom servisnom validacijom.
 
 ---
 
@@ -382,7 +417,11 @@ Za slanje novih PDF-ova u Cloudflare R2 popunite `r2.endpoint`, `r2.bucket`, `r2
 
 Pri spremanju nacrta aplikacija provjerava privremenu kopiju PDF-a, računa SHA-256 i šalje tu kopiju pod ključem `r2/prijava-<id>/<UUID>.pdf`. Izvorna datoteka ostaje netaknuta. Nakon uspješnog slanja u `pdf_datoteke` upisuje ključ objekta (`storage_kljuc`), generisani i izvorni naziv, veličinu, MIME tip `application/pdf`, SHA-256 i korisnika. Baza bilježi vrijeme postavljanja.
 
+**VES-54 – Raspodjela prijava:** administrator u zatvorenom konkursu otvara karticu **Komisija** i bira **Raspodijeli prijave**. Dodjeljuju se samo prijave u statusu PODNESENA bez postojeće dodjele; otkazane dodjele se ne obnavljaju automatski. Aktivna imenovanja i korisnički računi u ulozi KOMISIJA jedini su kandidati. Raspodjela uzima u obzir sve postojeće neotkazane dodjele nepovučenih prijava tog konkursa (uključujući završene), ne mijenja ih i nasumično bira između najmanje opterećenih članova. Prijave i njihovi statusi ostaju nepromijenjeni. Upisi i audit po dodjeli su u jednoj transakciji, uz zaključavanje konkursa, članstva i prijava. Kartica Komisija prikazuje agregirane brojeve zaprimljenih prijava (bez nacrta i povučenih), neotkazanih dodjela i prijava dostupnih za raspodjelu te broj dodjela po članu. Posebno upozorava na neraspodjeljive prijave i dodjele nedostupnim članovima; ne mijenja ih. Dugme je dostupno samo za zatvoren konkurs s aktivnom komisijom i novim prijavama. Rezultat prikazuje nove i ukupne dodjele po članu i ponovo dohvata statistiku; ponavljanje bez novih prijava ne stvara zapise. Integracijske testove pokretati samo na zasebnoj testnoj bazi.
+
 Pregled priloga za administratora i komisiju (VES-138): administrator otvara **Listu prijava**, a član komisije **Dodijeljene prijave**. Komisija vidi samo prijave koje su joj dodijeljene, za koje je aktivno imenovana i čija dodjela nije otkazana. Provjere važe i pri direktnom dohvatu detalja, preuzimanju dokumenta i promjeni stranice. U detaljima prijave odaberite red i kliknite **Pregledaj dokument** ili dvaput kliknite na red. Preglednik provjerava veličinu i SHA-256, evidentira preuzimanje u `audit_log` i prikazuje dokument unutar aplikacije bez privremene PDF kopije. Početno zumiranje je 50%, s korakom od 10% i opcijama prilagođavanja širini ili cijeloj stranici. Demonstracijski zapisi bez fizičkog fajla imaju jasnu poruku. Pregled ne odobrava niti odbija dokument. Trenutna baza i upload prihvataju isključivo PDF (uključujući skenirane slike unutar PDF-a); preglednik može renderovati i PNG/JPEG, ali samostalni slikovni prilozi nisu dostupni dok ih sloj pohrane ne podrži. Stari lokalni dokumenti dostupni su samo na računaru s odgovarajućom kopijom.
+
+Odobravanje i odbijanje dokumenata (VES-51): aktivni, dodijeljeni član komisije tokom provjere prijave može odabrati najnoviju verziju dokumenta na čekanju i kliknuti **Odobri dokument** ili **Odbij dokument**. Pri odbijanju je razlog obavezan, pri odobravanju napomena je opcionalna (do 2000 znakova). Odluka se ne može mijenjati nakon spremanja. Postojeći MySQL triggeri evidentiraju vrijeme, korisnika i audit zapis. Administrator zadržava pregled odluke i napomene bez prava odlučivanja. Status cijele prijave se ne mijenja ovom radnjom.
 
 Pri otvaranju nacrta i nakon spremanja aplikacija provjerava veličinu i SHA-256 zadnje verzije svakog priloga. Ranije lokalne priloge `<UUID>.pdf` i `prijava-<id>/<UUID>.pdf` i dalje čita iz `~/.estipendija/documents` ili direktorija zadanog postavkom `app.documents.dir`.
 
