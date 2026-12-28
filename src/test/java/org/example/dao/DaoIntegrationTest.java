@@ -259,6 +259,53 @@ class DaoIntegrationTest {
     }
 
     @Test
+    void ves51ApprovalAndRejectionRecordReviewerTimeAndAudit() throws SQLException {
+        Fixture fixture = insertDraft();
+        long applicationId = fixture.application().getId();
+        RequiredDocument requirement = new RequiredDocument(fixture.competition().getId(), null, 1, true,
+                null, null, null, 2_000L, OdnosiSeNa.STUDENT, null, true);
+        long requirementId = documents.insertRequirement(connection, requirement);
+        long approvedId = documents.insert(connection, new ApplicationDocument(applicationId, requirementId,
+                null, insertPdf(fixture.studentUser(), "ves51-approve")));
+        var rejected = new ApplicationDocument(applicationId, requirementId, null,
+                insertPdf(fixture.studentUser(), "ves51-reject"));
+        rejected.setRedniBroj(2);
+        long rejectedId = documents.insert(connection, rejected);
+        submit(fixture);
+        assign(fixture);
+        assertTrue(assignments.lockDecisionAccess(connection, applicationId, fixture.reviewer()));
+        assertTrue(documents.lockPendingLatestForReview(connection, applicationId, approvedId));
+        assertThrows(SQLException.class, () ->
+                documents.review(connection, rejectedId, StatusDokumenta.ODBIJEN, null, fixture.reviewer()));
+        assertTrue(documents.review(connection, approvedId, StatusDokumenta.ODOBREN, null, fixture.reviewer()));
+        assertTrue(documents.review(connection, rejectedId, StatusDokumenta.ODBIJEN, "Nedostaje ovjera", fixture.reviewer()));
+        assertFalse(documents.lockPendingLatestForReview(connection, applicationId, approvedId));
+        assertFalse(documents.review(connection, approvedId, StatusDokumenta.ODBIJEN, "Nova odluka", fixture.reviewer()));
+        var approved = documents.findById(connection, approvedId).orElseThrow();
+        var declined = documents.findById(connection, rejectedId).orElseThrow();
+        assertEquals(StatusDokumenta.ODOBREN, approved.getStatus());
+        assertEquals(StatusDokumenta.ODBIJEN, declined.getStatus());
+        assertNotNull(approved.getPregledanoAt());
+        assertNotNull(declined.getPregledanoAt());
+        assertEquals(fixture.reviewer(), declined.getPregledaoKorisnikId());
+        assertEquals("Nedostaje ovjera", declined.getNapomenaKomisije());
+        try (var statement = connection.prepareStatement("""
+                SELECT COUNT(*) FROM audit_log
+                WHERE akcija='DOCUMENT_REVIEW' AND entitet='dokumenti_prijave' AND entitet_id IN (?,?)
+                """)) {
+            statement.setLong(1, approvedId);
+            statement.setLong(2, rejectedId);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(2, rows.getInt(1));
+            }
+        }
+        var previews = documents.findPreviewEntries(connection, applicationId);
+        assertEquals(2, previews.size());
+        assertTrue(previews.stream().allMatch(p -> p.latest() && p.reviewedAt() != null));
+    }
+
+    @Test
     void updatesAssignmentAndPreservesManualScoreDuringRecalculation() throws SQLException {
         Fixture fixture = insertDraft();
         submit(fixture);
