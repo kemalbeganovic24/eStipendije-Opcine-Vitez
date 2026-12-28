@@ -61,6 +61,10 @@ class AccountScreensIntegrationTest {
     @Test
     void registersStudentEditsProfileAndOpensAdminUsers() throws Exception {
         fx(() -> {
+            login("", "");
+            assertEquals("Unesite korisničko ime.", ((Label) lookup("errorLabel")).getText());
+            login("demo", " ");
+            assertEquals("Unesite lozinku.", ((Label) lookup("errorLabel")).getText());
             button("Registracija studenta").fire();
             TextField username = (TextField) lookup("username");
             assertEquals("ime.prezime", username.getPromptText());
@@ -98,6 +102,20 @@ class AccountScreensIntegrationTest {
             type("address", "Testna ulica 3");
             type("town", "Vitez");
             type("municipality", "Vitez");
+            return null;
+        });
+        checkRegistrationError("firstName", "Demo1", "Ime");
+        checkRegistrationError("lastName", "123", "Prezime");
+        checkRegistrationError("username", "...", "Korisničko ime");
+        checkRegistrationError("email", "test..fx@example.ba", "e-mail");
+        checkRegistrationError("confirmPassword", "druga", "ne podudaraju");
+        checkRegistrationError("jmbg", "0405002990007", "Kontrolna cifra");
+        checkRegistrationError("address", " ", "Adresa");
+        checkRegistrationError("town", "123", "Mjesto");
+        checkRegistrationError("municipality", "---", "Općina");
+        checkRegistrationError("phone", "061abc123", "Telefon");
+        fx(() -> {
+            type("phone", "+387 61 123 456");
             button("Kreiraj račun").fire();
             return null;
         });
@@ -115,6 +133,16 @@ class AccountScreensIntegrationTest {
             return null;
         });
         waitFor(() -> lookup("openCandidate") != null);
+        fx(() -> {
+            type("newPassword", "abc");
+            type("confirmPassword", "abcd");
+            button("Promijeni lozinku").fire();
+            assertTrue(((Label) lookup("passwordStatus")).getText().contains("ne podudaraju"));
+            type("confirmPassword", "abc");
+            button("Promijeni lozinku").fire();
+            return null;
+        });
+        waitFor(() -> ((Label) lookup("passwordStatus")).getText().contains("najmanje 8"));
         fx(() -> {
             ((Button) lookup("openCandidate")).fire();
             return null;
@@ -187,6 +215,21 @@ class AccountScreensIntegrationTest {
             return null;
         });
         waitFor(() -> "Lozinka je resetirana.".equals(((Label) lookup("status")).getText()));
+    }
+
+    private static void checkRegistrationError(String field, String invalid, String expected) throws Exception {
+        String previous = fx(() -> {
+            String value = ((TextField) lookup(field)).getText();
+            type(field, invalid);
+            button("Kreiraj račun").fire();
+            return value;
+        });
+        waitFor(() -> lookup("status") instanceof Label label && label.isVisible()
+                && label.getStyleClass().contains("error") && label.getText().contains(expected));
+        fx(() -> {
+            type(field, previous);
+            return null;
+        });
     }
 
     @SuppressWarnings("unchecked")

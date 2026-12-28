@@ -9,6 +9,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.stage.Window;
 import org.example.model.Application;
 import org.example.model.AuthUser;
 import org.example.model.HouseholdMember;
@@ -57,6 +58,24 @@ class CompetitionsScreenIntegrationTest {
     @AfterAll
     static void stop() {
         Platform.exit();
+    }
+
+    @Test
+    void invalidDocumentNumberShowsErrorBeforeFileChooser() throws Exception {
+        fx(() -> {
+            RankingWindow.show(null, "Rang-lista", List.of(), List.of(), "test.pdf");
+            Window window = Window.getWindows().getLast();
+            try {
+                Parent root = window.getScene().getRoot();
+                ((TextField) root.lookup(".text-field")).setText("???");
+                button(root, "Preuzmi PDF").fire();
+                Label error = (Label) root.lookup(".status-message");
+                assertTrue(error.isVisible());
+                assertTrue(error.getText().contains("broj akta"));
+            } finally {
+                window.hide();
+            }
+        });
     }
 
     private void fx(Executable action) throws Exception {
@@ -237,6 +256,9 @@ class CompetitionsScreenIntegrationTest {
         next.fire();
         assertTrue(((Label) nodes.get("status")).getText().contains("Ime roditelja"));
         ((TextField) nodes.get("parent")).setText("Test");
+        ((TextField) nodes.get("phone")).setText("abc123");
+        next.fire();
+        assertTrue(((Label) nodes.get("status")).getText().contains("Telefon"));
         ((TextField) nodes.get("phone")).setText("061 123 456");
         next.fire();
         var year = (ComboBox<?>) nodes.get("year");
@@ -246,7 +268,14 @@ class CompetitionsScreenIntegrationTest {
         }
         year.getSelectionModel().selectLast();
         ((ComboBox<?>) nodes.get("cycle")).getSelectionModel().selectFirst();
+        ((TextField) nodes.get("average")).setText("10,01");
+        next.fire();
+        assertTrue(((Label) nodes.get("status")).getText().contains("Prosjek"));
         ((TextField) nodes.get("average")).setText("9,2");
+        ((TextField) nodes.get("faculty")).setText("123");
+        next.fire();
+        assertTrue(((Label) nodes.get("status")).getText().contains("Fakultet"));
+        ((TextField) nodes.get("faculty")).setText("Test");
         next.fire();
         var family = (Parent) nodes.get("family");
         assertTrue(family.isVisible());
