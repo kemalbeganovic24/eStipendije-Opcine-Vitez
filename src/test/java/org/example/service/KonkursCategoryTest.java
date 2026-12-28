@@ -7,6 +7,7 @@ import org.example.model.RequiredDocument;
 import org.example.model.OdnosiSeNa;
 import org.example.model.PredlozakKategorije;
 import org.example.model.Role;
+import org.example.model.TipKriterija;
 import org.example.model.User;
 import org.example.util.Session;
 import org.junit.jupiter.api.AfterEach;
@@ -72,6 +73,44 @@ class KonkursCategoryTest {
     void tearDown() throws SQLException {
         Session.clear();
         database.close();
+    }
+
+    @Test
+    void scaleMaximumMustCoverEveryExistingBand() throws SQLException {
+        try (var sql = database.createStatement()) {
+            sql.execute("""
+                    CREATE TABLE izvori_bodovanja (sifra VARCHAR, naziv VARCHAR, tip_vrijednosti VARCHAR,
+                        nacin_dobavljanja VARCHAR)
+                    """);
+            sql.execute("INSERT INTO izvori_bodovanja VALUES ('PROSJEK_OCJENA','Prosjek','BROJ','SISTEM')");
+            sql.execute("""
+                    CREATE TABLE kriteriji_bodovanja (id BIGINT AUTO_INCREMENT PRIMARY KEY, konkurs_id BIGINT,
+                        kategorija_id BIGINT, naziv VARCHAR, opis VARCHAR, tip_kriterija VARCHAR, izvor_sifra VARCHAR,
+                        koeficijent DECIMAL, fiksni_bodovi DECIMAL, max_bodova DECIMAL(8,2), aktivan BOOLEAN,
+                        kreiran_at TIMESTAMP, azuriran_at TIMESTAMP)
+                    """);
+            sql.execute("""
+                    CREATE TABLE skale_kriterija (id BIGINT AUTO_INCREMENT PRIMARY KEY, kriterij_id BIGINT,
+                        od_vrijednost DECIMAL, do_vrijednost DECIMAL, bodovi DECIMAL(8,2))
+                    """);
+        }
+        long id = service.addCriterion(1, scale("30"));
+        long top = service.addScaleBand(id, "6", "7", "25,50");
+        service.addScaleBand(id, "8", "9", "10");
+        var error = assertThrows(IllegalArgumentException.class, () -> service.updateCriterion(id, scale("15")));
+        assertTrue(error.getMessage().contains("25,5"));
+        assertEquals("30.00", new CriterionDao().findById(database, id).orElseThrow().getMaxBodova().toPlainString());
+        assertEquals(2, service.listScaleBands(id).size());
+        service.updateCriterion(id, scale("25,50"));
+        service.updateCriterion(id, scale("35"));
+        service.deleteScaleBand(id, top);
+        service.updateCriterion(id, scale("15"));
+        assertEquals("15.00", new CriterionDao().findById(database, id).orElseThrow().getMaxBodova().toPlainString());
+    }
+
+    private static KonkursInputs.Criterion scale(String maximum) {
+        return new KonkursInputs.Criterion(null, "Prosjek", "", TipKriterija.SKALA, "PROSJEK_OCJENA",
+                "", "", maximum, true);
     }
 
     @Test

@@ -2,13 +2,22 @@ package org.example.dao;
 
 import org.example.model.SkalaInterval;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 
 /** Intervali skale kriterija (tabela skale_kriterija). */
 public final class ScaleDao {
+
+    public Optional<BigDecimal> highestPointsForUpdate(Connection connection, long criterionId) throws SQLException {
+        return JdbcQueries.findOne(connection, """
+                SELECT bodovi FROM skale_kriterija WHERE kriterij_id = ?
+                ORDER BY bodovi DESC LIMIT 1 FOR UPDATE
+                """, row -> row.getBigDecimal("bodovi"), criterionId);
+    }
 
     public List<SkalaInterval> findByCriterionId(Connection connection, long criterionId) throws SQLException {
         return JdbcQueries.findAll(connection, """
