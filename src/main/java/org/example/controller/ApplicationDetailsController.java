@@ -223,14 +223,14 @@ public class ApplicationDetailsController {
 
     @FXML
     private void onCalculateScores() {
-        if (applicationId == null) return;
+        if (applicationId == null || !calculateButton.isVisible() || calculateButton.isDisabled()) return;
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         AccountTask.run(screen, scoreStatusMessage, () -> {
             scoringService.calculate(actor, selectedId);
-            return scoringService.lines(actor, selectedId);
-        }, lines -> {
-            showScores(lines);
+            return scoringService.view(actor, selectedId);
+        }, view -> {
+            showScoreView(view);
             AccountTask.success(scoreStatusMessage, "Bodovi su izračunati.");
         });
     }
@@ -239,7 +239,26 @@ public class ApplicationDetailsController {
         if (applicationId == null) return;
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
-        AccountTask.run(screen, scoreStatusMessage, () -> scoringService.lines(actor, selectedId), this::showScores);
+        setCalculateAvailable(false);
+        scoreTable.getItems().clear();
+        scoreTotalLabel.setText("Nije učitano");
+        AccountTask.run(screen, scoreStatusMessage, () -> scoringService.view(actor, selectedId), this::showScoreView);
+    }
+
+    private void setCalculateAvailable(boolean available) {
+        calculateButton.setVisible(available);
+        calculateButton.setManaged(available);
+        calculateButton.setDisable(!available);
+    }
+
+    private void showScoreView(ScoringService.ScoreView view) {
+        showScores(view.lines());
+        setCalculateAvailable(view.canCalculate());
+        if (!view.canCalculate() && Session.getCurrentUser() != null
+                && Session.getCurrentUser().role() == Role.KOMISIJA) {
+            AccountTask.message(scoreStatusMessage,
+                    "Samo čitanje. Bodovanje je dostupno za zatvoren konkurs i aktivnu nezavršenu dodjelu.", false);
+        }
     }
 
     private void showScores(java.util.List<ScoringService.Line> lines) {
@@ -257,6 +276,9 @@ public class ApplicationDetailsController {
             return;
         }
 
+        setCalculateAvailable(false);
+        scoreTable.getItems().clear();
+        scoreTotalLabel.setText("Nije učitano");
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         AccountTask.message(previewStatusMessage, "", false);

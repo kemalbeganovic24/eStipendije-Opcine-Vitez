@@ -61,8 +61,9 @@ public class MainController {
         usersItem.setVisible(isAdmin);
         usersItem.setManaged(isAdmin);
 
-        competitionsItem.setVisible(isAdmin);
-        competitionsItem.setManaged(isAdmin);
+        boolean canReadCompetitions = isAdmin || user.role() == Role.KOMISIJA;
+        competitionsItem.setVisible(canReadCompetitions);
+        competitionsItem.setManaged(canReadCompetitions);
 
         boolean canReview = isAdmin || user.role() == Role.KOMISIJA;
         applicationsListItem.setVisible(canReview);
@@ -100,8 +101,12 @@ public class MainController {
 
     @FXML
     private void onCompetitions() {
-        if (Session.getCurrentUser().role() == Role.ADMIN) {
+        SessionUser user = Session.getCurrentUser();
+        if (user == null) return;
+        if (user.role() == Role.ADMIN) {
             loadPage(competitionsItem, "competitions.fxml");
+        } else if (user.role() == Role.KOMISIJA) {
+            loadPage(competitionsItem, "committee-competitions.fxml");
         }
     }
 

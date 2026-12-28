@@ -3,6 +3,7 @@ package org.example.service;
 import org.example.dao.AuditDao;
 import org.example.dao.CategoryDao;
 import org.example.dao.CompetitionDao;
+import org.example.dao.CommitteeWorkDao;
 import org.example.dao.HouseholdDao;
 import org.example.dao.RankingDao;
 import org.example.dao.RankingDao.ListInfo;
@@ -49,6 +50,17 @@ public class RankingService {
         return AccountTransaction.runAuthorized(actor, c -> {
             var category = categories.findById(c, categoryId)
                     .orElseThrow(() -> new IllegalArgumentException("Kategorija ne postoji."));
+            if (actor.role() == Role.KOMISIJA) {
+                var competition = competitions.findByIdForUpdate(c, category.getKonkursId())
+                        .orElseThrow(Authorization::accessDenied);
+                ApplicationReviewAccess.requireActive(c, actor);
+                if (!new CommitteeWorkDao().lockMembership(c, competition.getId(), actor.id())) {
+                    throw Authorization.accessDenied();
+                }
+                if (!CommitteeWorkPolicy.canGenerateRanking(competition.getStatus())) {
+                    throw new IllegalArgumentException("Rang-lista se može generisati za zatvoren ili objavljen konkurs.");
+                }
+            }
             List<Candidate> candidates = new ArrayList<>();
             for (Candidate found : rankings.findCandidates(c, categoryId)) {
                 var members = households.findByApplication(c, found.applicationId());

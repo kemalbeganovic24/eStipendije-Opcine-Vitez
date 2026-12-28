@@ -79,6 +79,13 @@ public class RankingController {
         competitionBox.setOnAction(event -> { if (!updating) loadCategories(); });
         categoryBox.setOnAction(event -> { if (!updating) loadVersions(null, null); });
         versionBox.setOnAction(event -> { if (!updating) loadItems(); });
+        if (actor.role() == Role.KOMISIJA) {
+            generateButton.visibleProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                    () -> competitionBox.getValue() != null
+                            && org.example.service.CommitteeWorkPolicy.canGenerateRanking(competitionBox.getValue().value().getStatus()),
+                    competitionBox.valueProperty()));
+            generateButton.managedProperty().bind(generateButton.visibleProperty());
+        }
         generateButton.disableProperty().bind(categoryBox.valueProperty().isNull());
         viewButton.disableProperty().bind(versionBox.valueProperty().isNull());
         loadCompetitions();
@@ -203,7 +210,7 @@ public class RankingController {
     @FXML
     private void onGenerate() {
         var category = categoryBox.getValue();
-        if (category == null) {
+        if (category == null || !generateButton.isVisible()) {
             return;
         }
         ButtonType confirm = new ButtonType("Generiši", ButtonBar.ButtonData.OK_DONE);
