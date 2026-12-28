@@ -3,6 +3,7 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.SVGPath?>
 
 <ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.example.controller.CompetitionsController" fitToWidth="true" hbarPolicy="NEVER">
@@ -55,10 +56,14 @@
             <Label fx:id="detailSummary" wrapText="true"/>
             <Label fx:id="readiness" styleClass="status-message" wrapText="true" maxWidth="Infinity"
                    visible="false" managed="false"/>
-            <TabPane tabClosingPolicy="UNAVAILABLE" minHeight="300">
+            <TabPane fx:id="competitionTabs" styleClass="competition-tabs" tabClosingPolicy="UNAVAILABLE"
+                     tabMinWidth="${competitionTabs.width / 4 - 34}" minHeight="320">
                 <Tab text="Kategorije">
+                    <graphic>
+                        <SVGPath styleClass="tab-icon" content="M1 1h6v6H1z M11 1h6v6h-6z M1 11h6v6H1z M11 11h6v6h-6z"/>
+                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="10"/></padding>
+                        <padding><Insets top="16"/></padding>
                         <FlowPane hgap="7" vgap="7">
                             <Button fx:id="addTemplatesButton" text="Dodaj iz obrasca" styleClass="primary"
                                     onAction="#onAddTemplates"/>
@@ -75,8 +80,11 @@
                     </VBox>
                 </Tab>
                 <Tab text="Kriteriji bodovanja">
+                    <graphic>
+                        <SVGPath styleClass="tab-icon" content="M1 3l2 2 3-4 M9 3h8 M1 9l2 2 3-4 M9 9h8 M1 15l2 2 3-4 M9 15h8"/>
+                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="10"/></padding>
+                        <padding><Insets top="16"/></padding>
                         <HBox spacing="7">
                             <Button fx:id="addCriterionButton" text="Dodaj" onAction="#onAddCriterion"/>
                             <Button fx:id="editCriterionButton" text="Izmijeni" onAction="#onEditCriterion"/>
@@ -88,8 +96,11 @@
                     </VBox>
                 </Tab>
                 <Tab text="Dokumenti">
+                    <graphic>
+                        <SVGPath styleClass="tab-icon" content="M3 1h8l5 5v11H3z M11 1v5h5 M6 9h7 M6 13h5"/>
+                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="10"/></padding>
+                        <padding><Insets top="16"/></padding>
                         <FlowPane hgap="7" vgap="7">
                             <Button fx:id="documentTemplateButton" text="Dodaj iz obrasca" styleClass="primary"
                                     onAction="#onDocumentTemplate"/>
@@ -106,8 +117,11 @@
                     </VBox>
                 </Tab>
                 <Tab text="Komisija">
+                    <graphic>
+                        <SVGPath styleClass="tab-icon" content="M10 5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M1 17v-1a5.5 5 0 0 1 11 0v1 M13 2a3.5 3.5 0 0 1 0 6.5 M14 11q4 1 4 6"/>
+                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="10"/></padding>
+                        <padding><Insets top="16"/></padding>
                         <HBox spacing="7" alignment="CENTER_LEFT">
                             <ComboBox fx:id="memberChoice" prefWidth="280" promptText="Odaberite člana komisije"/>
                             <Button fx:id="appointButton" text="Imenuj" onAction="#onAppoint"/>

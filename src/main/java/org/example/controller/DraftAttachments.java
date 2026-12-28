@@ -13,8 +13,6 @@ import javafx.stage.FileChooser;
 import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Slot;
 import org.example.model.HouseholdMember;
-import org.example.model.HouseholdMember.MemberStatus;
-import org.example.model.HouseholdMember.Relation;
 import org.example.model.RequiredDocument;
 import org.example.service.ApplicationDraft;
 import org.example.service.PdfValidation;
@@ -85,8 +83,7 @@ final class DraftAttachments {
         pane.getChildren().add(progress);
         Map<Long, HouseholdMember> people = new HashMap<>();
         members.forEach(member -> people.put(member.key(), member));
-        var siblings = members.stream().filter(m -> m.relation() == Relation.BRAT || m.relation() == Relation.SESTRA)
-                .filter(m -> m.status() == MemberStatus.STUDENT_UCENIK).map(HouseholdMember::name).toList();
+        var siblings = ApplicationDraft.studyingSiblings(members);
         var firstAdditional = applicable.keySet().stream().filter(s -> s.requirementId() < 0).findFirst();
         rows.forEach((slot, requirement) -> {
             if (firstAdditional.filter(slot::equals).isPresent()) {
@@ -102,12 +99,10 @@ final class DraftAttachments {
                 var type = draft.typeFor(slot, requirement);
                 var member = people.get(slot.memberKey());
                 String person = member == null ? "Student" : member.name();
-                boolean incomeProof = slot.incomeType() != null || member != null && !member.incomes().isEmpty()
-                        && ("DOKAZ_PRIMANJA".equals(type.sifra())
-                        || member.incomes().getFirst().type().proof().sifra().equals(type.sifra()));
-                boolean schoolProof = requirement.isUslovan() && "POTVRDA_SKOL".equals(type.sifra())
-                        && !siblings.isEmpty() && member == null;
-                boolean required = requirement.isObavezan() || schoolProof || incomeProof;
+                var obligation = draft.obligation(slot, requirement, member, siblings);
+                boolean incomeProof = obligation.incomeProof();
+                boolean schoolProof = obligation.schoolProof();
+                boolean required = obligation.required();
                 if (required) mandatory.add(slot);
                 Label badge = label(required ? "Obavezno" : requirement.isUslovan() ? "Uslovno" : "Opcionalno", "badge");
                 if (required) badge.getStyleClass().add("required");

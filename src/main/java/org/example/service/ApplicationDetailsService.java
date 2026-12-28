@@ -18,6 +18,7 @@ import org.example.model.Role;
 import org.example.model.SessionUser;
 import org.example.model.Student;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
@@ -78,78 +79,38 @@ public class ApplicationDetailsService {
             );
         }
 
-        return AccountTransaction.runAuthorized(
-                actor,
-                connection -> {
+        return AccountTransaction.runAuthorized(actor, c -> read(c, actor, applicationId));
+    }
 
-                    ApplicationReviewAccess.requireApplication(connection, actor, applicationId);
+    public ApplicationReport report(SessionUser actor, long applicationId) throws SQLException {
+        ApplicationReviewAccess.requireRole(actor);
+        return AccountTransaction.runAuthorized(actor, c -> {
+            var details = read(c, actor, applicationId);
+            return ApplicationReport.load(c, details, documentDao);
+        });
+    }
 
-                    Application application = applicationDao
-                            .findById(connection, applicationId)
-                            .orElseThrow(() ->
-                                    new IllegalArgumentException(
-                                            "Prijava nije pronađena."
-                                    )
-                            );
+    public void checkReportAccess(SessionUser actor, long applicationId) throws SQLException {
+        ApplicationReviewAccess.requireRole(actor);
+        AccountTransaction.runAuthorized(actor, connection -> {
+            ApplicationReviewAccess.requireApplication(connection, actor, applicationId);
+            return null;
+        });
+    }
 
-                    Student student = candidateDao
-                            .findById(
-                                    connection,
-                                    application.getStudentId()
-                            )
-                            .orElseThrow(() ->
-                                    new IllegalStateException(
-                                            "Kandidat nije pronađen."
-                                    )
-                            );
-
-                    AuthUser candidateAccount = userDao
-                            .findById(
-                                    connection,
-                                    student.getKorisnikId()
-                            )
-                            .orElseThrow(() ->
-                                    new IllegalStateException(
-                                            "Korisnički račun kandidata nije pronađen."
-                                    )
-                            );
-
-                    Konkurs competition = competitionDao
-                            .findById(
-                                    connection,
-                                    application.getKonkursId()
-                            )
-                            .orElseThrow(() ->
-                                    new IllegalStateException(
-                                            "Konkurs nije pronađen."
-                                    )
-                            );
-
-                    List<HouseholdMember> household =
-                            householdDao.findByApplication(
-                                    connection,
-                                    applicationId
-                            );
-
-                    List<DocumentPreviewEntry> documents =
-                            documentDao.findPreviewEntries(
-                                    connection,
-                                    applicationId
-                            );
-
-                    boolean canReviewDocuments = actor.role() == Role.KOMISIJA
-                            && assignmentDao.lockDecisionAccess(connection, applicationId, actor.id());
-
-                    return new ApplicationDetails(
-                            application,
-                            student,
-                            candidateAccount,
-                            competition,
-                            household,
-                            documents,
-                            canReviewDocuments
-                    );
-                }
-        );
+    private ApplicationDetails read(Connection connection, SessionUser actor, long applicationId) throws SQLException {
+        ApplicationReviewAccess.requireApplication(connection, actor, applicationId);
+        Application application = applicationDao.findById(connection, applicationId)
+                .orElseThrow(() -> new IllegalArgumentException("Prijava nije pronađena."));
+        Student student = candidateDao.findById(connection, application.getStudentId())
+                .orElseThrow(() -> new IllegalStateException("Kandidat nije pronađen."));
+        AuthUser candidate = userDao.findById(connection, student.getKorisnikId())
+                .orElseThrow(() -> new IllegalStateException("Korisnički račun kandidata nije pronađen."));
+        Konkurs competition = competitionDao.findById(connection, application.getKonkursId())
+                .orElseThrow(() -> new IllegalStateException("Konkurs nije pronađen."));
+        return new ApplicationDetails(application, student, candidate, competition,
+                householdDao.findByApplication(connection, applicationId),
+                documentDao.findPreviewEntries(connection, applicationId),
+                actor.role() == Role.KOMISIJA && assignmentDao.lockDecisionAccess(connection, applicationId, actor.id()));
     }
 }

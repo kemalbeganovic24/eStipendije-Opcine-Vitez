@@ -72,8 +72,12 @@ public final class DraftRules {
 
     public static Map<Slot, RequiredDocument> applicable(List<RequiredDocument> requirements, long categoryId,
                                                          Studies studies, List<HouseholdMember> members) {
+        return applicable(requirements, categoryId, studies, members, LocalDate.now(DateTimes.LOCAL_ZONE).getYear());
+    }
+
+    static Map<Slot, RequiredDocument> applicable(List<RequiredDocument> requirements, long categoryId,
+                                                  Studies studies, List<HouseholdMember> members, int year) {
         Map<Slot, RequiredDocument> result = new LinkedHashMap<>();
-        int year = LocalDate.now(DateTimes.LOCAL_ZONE).getYear();
         for (RequiredDocument requirement : requirements) {
             Integer from = requirement.getGodinaOd();
             Integer to = requirement.getGodinaDo();

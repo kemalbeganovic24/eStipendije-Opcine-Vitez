@@ -25,7 +25,9 @@ public record ApplicationDraft(Student student, Application application, List<Ka
 
     /** Isti spisak za prikaz i provjeru priloga pri spremanju nacrta. */
     public Map<Slot, RequiredDocument> applicable(long categoryId, Studies studies, List<HouseholdMember> household) {
-        var slots = DraftRules.applicable(requirements, categoryId, studies, household);
+        var submitted = application == null ? null : org.example.util.DateTimes.toLocalDate(application.getVrijemeZaprimanja());
+        var slots = submitted == null ? DraftRules.applicable(requirements, categoryId, studies, household)
+                : DraftRules.applicable(requirements, categoryId, studies, household, submitted.getYear());
         for (var member : household) {
             if (member.incomes().isEmpty()) continue;
             var income = member.incomes().getFirst().type();
@@ -46,6 +48,24 @@ public record ApplicationDraft(Student student, Application application, List<Ka
 
     public TipDokumenta typeFor(Slot slot, RequiredDocument requirement) {
         return slot.incomeType() == null ? documentTypes.get(requirement.getTipDokumentaId()) : slot.incomeType().proof();
+    }
+
+    public static List<String> studyingSiblings(List<HouseholdMember> household) {
+        return household.stream().filter(m -> m.relation() == HouseholdMember.Relation.BRAT
+                        || m.relation() == HouseholdMember.Relation.SESTRA)
+                .filter(m -> m.status() == HouseholdMember.MemberStatus.STUDENT_UCENIK)
+                .map(HouseholdMember::name).toList();
+    }
+
+    public record Obligation(boolean required, boolean schoolProof, boolean incomeProof) {}
+
+    public Obligation obligation(Slot slot, RequiredDocument requirement, HouseholdMember member, List<String> siblings) {
+        var type = typeFor(slot, requirement);
+        String code = type == null ? "" : type.sifra();
+        boolean income = slot.incomeType() != null || member != null && !member.incomes().isEmpty()
+                && ("DOKAZ_PRIMANJA".equals(code) || member.incomes().getFirst().type().proof().sifra().equals(code));
+        boolean school = requirement.isUslovan() && "POTVRDA_SKOL".equals(code) && !siblings.isEmpty() && member == null;
+        return new Obligation(requirement.isObavezan() || school || income, school, income);
     }
 
     int nextDocumentVersion(Slot slot) {

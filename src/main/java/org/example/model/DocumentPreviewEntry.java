@@ -6,4 +6,4 @@ import java.time.LocalDateTime;
 public record DocumentPreviewEntry(long id, String type, String name, long sizeBytes,
                                    int version, LocalDateTime uploadedAt,
                                    StatusDokumenta status, String note, boolean latest,
-                                   Long reviewedBy, LocalDateTime reviewedAt) {}
+                                   Long reviewedBy, LocalDateTime reviewedAt, DraftDocument.Slot slot) {}
