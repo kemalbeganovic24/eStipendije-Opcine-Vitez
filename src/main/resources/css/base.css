@@ -87,6 +87,63 @@
     -fx-padding: 16 12;
 }
 
+.competition-tabs > .tab-header-area {
+    -fx-padding: 5 4;
+}
+
+.competition-tabs > .tab-header-area > .tab-header-background {
+    -fx-background-color: -c-subtle;
+    -fx-background-insets: 0;
+    -fx-background-radius: 12;
+    -fx-effect: null;
+}
+
+.competition-tabs .tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0 3;
+    -fx-background-radius: 9;
+    -fx-padding: 8 10;
+    -fx-cursor: hand;
+}
+
+.competition-tabs .tab .tab-label {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-graphic-text-gap: 9;
+    -fx-text-fill: -c-muted;
+}
+
+.competition-tabs .tab .tab-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -c-muted;
+    -fx-stroke-width: 1.6;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
+.competition-tabs .tab:hover {
+    -fx-background-color: -c-selected;
+}
+
+.competition-tabs .tab:selected {
+    -fx-background-color: -c-primary;
+}
+
+.competition-tabs .tab:selected .tab-label {
+    -fx-text-fill: -c-on-primary;
+}
+
+.competition-tabs .tab:selected .tab-icon {
+    -fx-stroke: -c-on-primary;
+}
+
+.competition-tabs:focused .tab:selected .focus-indicator {
+    -fx-border-color: -c-on-primary;
+    -fx-border-radius: 6;
+    -fx-border-insets: -5 -4;
+    -fx-border-style: dotted;
+}
+
 .button {
     -fx-background-color: -c-surface;
     -fx-border-color: -c-border;

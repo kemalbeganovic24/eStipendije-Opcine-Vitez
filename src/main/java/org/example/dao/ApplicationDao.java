@@ -128,6 +128,9 @@ public final class ApplicationDao {
 
     public boolean updateStatus(Connection connection, long id, StatusPrijave expectedStatus, StatusPrijave status)
             throws SQLException {
+        if (id <= 0 || expectedStatus == null || !expectedStatus.canTransitionTo(status)) {
+            return false;
+        }
         return JdbcQueries.modify(connection, "UPDATE prijave SET status = ? WHERE id = ? AND status = ? AND status <> ?",
                 status, id, expectedStatus, status);
     }

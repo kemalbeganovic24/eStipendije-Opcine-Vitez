@@ -10,6 +10,10 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.stage.Window;
+import javafx.stage.FileChooser;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.example.service.DocumentPreview;
 import org.example.model.Application;
 import org.example.model.AuthUser;
 import org.example.model.HouseholdMember;
@@ -22,6 +26,7 @@ import org.example.model.Student;
 import org.example.model.User;
 import org.example.service.ApplicationDraft;
 import org.example.service.ApplicationService;
+import org.example.service.AssignmentDistributionService;
 import org.example.service.KonkursInputs;
 import org.example.service.KonkursService;
 import org.example.util.Session;
@@ -30,10 +35,14 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.function.Executable;
 import org.mockito.MockedStatic;
 
 import java.math.BigDecimal;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +67,50 @@ class CompetitionsScreenIntegrationTest {
     @AfterAll
     static void stop() {
         Platform.exit();
+    }
+
+    @Test
+    void reportPreviewNavigatesAndDownloadsSamePdf(@TempDir Path directory) throws Exception {
+        var target = directory.resolve("Prijava-42.pdf");
+        var bytes = new ByteArrayOutputStream();
+        try (var pdf = new PDDocument()) {
+            pdf.addPage(new PDPage());
+            pdf.addPage(new PDPage());
+            pdf.save(bytes);
+        }
+        byte[] data = bytes.toByteArray();
+        var preview = DocumentPreview.forReport(data);
+        var first = preview.render(0, 2.0);
+        fx(() -> {
+            var admin = new User(1, "Test", "Admin", "test.admin", null, null, true);
+            admin.setId(1L);
+            Session.setCurrentUser(new AuthUser(admin, Role.ADMIN));
+            var access = mock(DocumentPreviewWindow.AccessCheck.class);
+            try (var tasks = synchronousTasks();
+                 var dialogs = mockConstruction(FileChooser.class, (dialog, context) -> {
+                     when(dialog.getExtensionFilters()).thenReturn(javafx.collections.FXCollections.observableArrayList());
+                     when(dialog.showSaveDialog(any())).thenReturn(context.getCount() == 1 ? null : target.toFile());
+                 })) {
+                DocumentPreviewWindow.showReport(null, Session.getCurrentUser(), 42, "Test Kandidat",
+                        data, preview, first, access);
+                Window window = Window.getWindows().getLast();
+                try {
+                    var root = window.getScene().getRoot();
+                    assertTrue(dialogs.constructed().isEmpty());
+                    assertTrue(button(root, "‹ Prethodna").isDisabled());
+                    button(root, "Sljedeća ›").fire();
+                    assertTrue(button(root, "Sljedeća ›").isDisabled());
+                    button(root, "Preuzmi PDF").fire();
+                    assertFalse(Files.exists(target));
+                    button(root, "Preuzmi PDF").fire();
+                    assertArrayEquals(data, Files.readAllBytes(target));
+                    verify(access, times(3)).verify();
+                    assertTrue(window.isShowing());
+                } finally {
+                    window.hide();
+                }
+            }
+        });
     }
 
     @Test
@@ -121,7 +174,10 @@ class CompetitionsScreenIntegrationTest {
             when(service.listCompetitions()).thenReturn(List.of(old, open, draft));
             when(service.getCompetition(2L)).thenReturn(open);
             when(service.getCompetition(3L)).thenReturn(draft);
-        }); var tasks = synchronousTasks()) {
+        }); var distribution = mockConstruction(AssignmentDistributionService.class, (service, context) ->
+                when(service.overview(any(), anyLong())).thenReturn(
+                        new AssignmentDistributionService.Overview(0, 0, 0, Map.of())));
+             var tasks = synchronousTasks()) {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/view/competitions.fxml"));
             Parent root = loader.load();
             ThemeManager.apply(new Scene(root, 840, 480));
@@ -146,6 +202,8 @@ class CompetitionsScreenIntegrationTest {
             assertSame(open, table.getSelectionModel().getSelectedItem());
             assertTrue(details.isVisible());
             assertTrue(((Button) nodes.get("addTemplatesButton")).isDisabled());
+            assertTrue(((Button) nodes.get("distributeButton")).isDisabled());
+            assertEquals("0", ((Label) nodes.get("pendingCount")).getText());
             var service = services.constructed().getFirst();
             verify(service).listCompetitions();
             verify(service).getCompetition(2L);

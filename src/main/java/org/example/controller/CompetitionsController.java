@@ -2,6 +2,7 @@ package org.example.controller;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -14,12 +15,15 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 import org.example.controller.KonkursForms.Choice;
@@ -38,10 +42,12 @@ import org.example.model.StatusKonkursa;
 import org.example.model.TipDokumenta;
 import org.example.model.TipKriterija;
 import org.example.service.KonkursService;
+import org.example.service.AssignmentDistributionService;
 import org.example.util.DateTimes;
 import org.example.util.Session;
 import org.example.util.ThemeManager;
 
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -56,7 +62,8 @@ public class CompetitionsController {
 
     private record Detail(Konkurs competition, List<Kategorija> categories, List<Kriterij> criteria,
                           List<RequiredDocument> requirements, List<KomisijaClan> committee,
-                          List<AuthUser> appointable, List<TipDokumenta> types, List<String> problems) {
+                          List<AuthUser> appointable, List<TipDokumenta> types, List<String> problems,
+                          AssignmentDistributionService.Overview overview) {
     }
 
     @FXML private VBox screen;
@@ -105,6 +112,18 @@ public class CompetitionsController {
     @FXML private Button removeMemberButton;
     @FXML private TableView<KomisijaClan> committeeTable;
 
+    @FXML private Button distributeButton;
+    @FXML private Label distributionStatus;
+    @FXML private Label distributionFeedback;
+    @FXML private Label committeeHint;
+    @FXML private Label submittedCount;
+    @FXML private Label assignedCount;
+    @FXML private Label unassignedCount;
+    @FXML private Label pendingCount;
+    @FXML private Label distributionExceptions;
+    @FXML private ProgressIndicator distributionProgress;
+
+    private final AssignmentDistributionService distributionService = new AssignmentDistributionService();
     private final KonkursService service = new KonkursService();
     private final ObservableList<Konkurs> allCompetitions = FXCollections.observableArrayList();
     private final FilteredList<Konkurs> filteredCompetitions = new FilteredList<>(allCompetitions);
@@ -116,6 +135,8 @@ public class CompetitionsController {
     private List<IzvorBodovanja> sources = List.of();
     private List<TipDokumenta> documentTypes = List.of();
     private Map<Long, String> categoryNames = new HashMap<>();
+    private Set<Long> activeReviewerAccounts = Set.of();
+    private AssignmentDistributionService.Overview overview;
 
     @FXML
     private void initialize() {
@@ -228,7 +249,8 @@ public class CompetitionsController {
         column(competitionsTable, "Prijave do", c -> DateTimes.formatDate(c.getDatumDo())).setMinWidth(103);
         TableColumn<Konkurs, String> statusColumn = column(competitionsTable, "Status",
                 c -> KonkursLabels.status(c.getStatus()));
-        statusColumn.setMinWidth(110);
+        statusColumn.setMinWidth(158);
+        detailStatus.setMinWidth(Region.USE_PREF_SIZE);
         statusColumn.setCellFactory(col -> new TableCell<>() {
             private final Label badge = new Label();
 
@@ -292,7 +314,13 @@ public class CompetitionsController {
 
         column(committeeTable, "Ime i prezime", KomisijaClan::fullName);
         column(committeeTable, "Korisničko ime", KomisijaClan::korisnickoIme);
-        column(committeeTable, "Status", m -> m.aktivan() ? "Aktivan" : "Uklonjen");
+        column(committeeTable, "Status", m -> !m.aktivan() ? "Uklonjen"
+                : activeReviewerAccounts.contains(m.korisnikId()) ? "Aktivan" : "Nedostupan");
+        TableColumn<KomisijaClan, Long> workload = new TableColumn<>("Dodijeljene");
+        workload.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(overview == null ? null
+                : overview.memberLoads().getOrDefault(cell.getValue().korisnikId(), 0L)));
+        committeeTable.getColumns().add(workload);
+        committeeTable.setPlaceholder(new Label("Nema imenovanih članova komisije."));
         column(committeeTable, "Imenovan", m -> DateTimes.formatDate(m.imenovanAt()));
         committeeTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
     }
@@ -326,6 +354,16 @@ public class CompetitionsController {
         documentTemplateButton.disableProperty().bind(structureEditable.not().or(Bindings.isEmpty(categoriesTable.getItems())));
         bindToSelection(editRequirementButton, requirementsTable, structureEditable);
         bindToSelection(deleteRequirementButton, requirementsTable, structureEditable);
+
+        memberChoice.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> !committeeEditable.get() || memberChoice.getItems().isEmpty(),
+                committeeEditable, memberChoice.getItems()));
+        distributionProgress.visibleProperty().bind(screen.disableProperty());
+        distributionProgress.managedProperty().bind(distributionProgress.visibleProperty());
+        submittedCount.setTooltip(new Tooltip("Sve zaprimljene prijave, bez nacrta i povučenih prijava."));
+        assignedCount.setTooltip(new Tooltip("Neotkazane dodjele, uključujući završene."));
+        unassignedCount.setTooltip(new Tooltip("Zaprimljene prijave bez neotkazane dodjele, uključujući otkazane dodjele."));
+        pendingCount.setTooltip(new Tooltip("Prijave u statusu PODNESENA bez ikakve dodjele. Raspodjela je dozvoljena samo za zatvoren konkurs."));
 
         var memberSelection = committeeTable.getSelectionModel().selectedItemProperty();
         appointButton.disableProperty().bind(Bindings.createBooleanBinding(
@@ -364,7 +402,8 @@ public class CompetitionsController {
 
     @FXML
     private void onRefresh() {
-        refreshList(current == null ? null : current.getId(), null);
+        Konkurs selected = competitionsTable.getSelectionModel().getSelectedItem();
+        refreshList(selected == null ? null : selected.getId(), null);
     }
 
     /** Promjena redova ne smije otvoriti detalje susjednog konkursa umjesto odabranog. */
@@ -406,16 +445,37 @@ public class CompetitionsController {
     }
 
     private void loadDetail(long id, String message) {
+        loadDetail(id, message, null);
+    }
+
+    private void loadDetail(long id, String message, String distributionMessage) {
+        if (current != null && !current.getId().equals(id)) {
+            current = null;
+            setOpen(detail, false);
+        }
+        SessionUser actor = Session.getCurrentUser();
         AccountTask.run(screen, status, () -> {
             Konkurs competition = service.getCompetition(id);
-            return new Detail(competition, service.listCategories(id), service.listCriteria(id),
-                    service.listRequirements(id), service.listCommittee(id), service.listAppointableUsers(), service.listDocumentTypes(),
-                    competition.getStatus() == StatusKonkursa.NACRT ? service.checkReadyToOpen(id) : List.of());
+            List<Kategorija> categories = service.listCategories(id);
+            List<Kriterij> criteria = service.listCriteria(id);
+            List<RequiredDocument> requirements = service.listRequirements(id);
+            List<KomisijaClan> committee = service.listCommittee(id);
+            List<AuthUser> appointable = service.listAppointableUsers();
+            List<TipDokumenta> types = service.listDocumentTypes();
+            List<String> problems = competition.getStatus() == StatusKonkursa.NACRT
+                    ? service.checkReadyToOpen(id) : List.of();
+            AssignmentDistributionService.Overview counts;
+            try {
+                counts = distributionService.overview(actor, id);
+            } catch (SQLException exception) {
+                // Nedostupan statistički pregled ne blokira ostale kartice konkursa.
+                counts = null;
+            }
+            return new Detail(competition, categories, criteria, requirements, committee, appointable, types, problems, counts);
         }, loaded -> {
             showDetail(loaded);
-            if (message != null) {
-                AccountTask.success(status, message);
-            }
+            if (message != null) AccountTask.success(status, message);
+            if (distributionMessage != null) AccountTask.success(distributionFeedback, distributionMessage);
         });
     }
 
@@ -443,7 +503,7 @@ public class CompetitionsController {
         } else if (draft) {
             AccountTask.success(readiness, "Konkurs je spreman za otvaranje.");
         } else {
-            AccountTask.message(readiness, "", false);
+            AccountTask.message(readiness, KonkursLabels.structureMessage(state), false);
         }
 
         boolean canMove = draft || state == StatusKonkursa.OTVOREN;
@@ -471,7 +531,12 @@ public class CompetitionsController {
         }
         requirementFilter.setValue(options.contains(previous) ? previous : options.getFirst());
         filterRequirements();
+        var availableAccounts = new HashSet<Long>();
+        for (AuthUser account : loaded.appointable()) availableAccounts.add(account.user().getId());
+        activeReviewerAccounts = Set.copyOf(availableAccounts);
+        overview = loaded.overview();
         committeeTable.getItems().setAll(loaded.committee());
+        AccountTask.message(distributionFeedback, "", false);
 
         Set<Long> activeMembers = new HashSet<>();
         for (KomisijaClan member : loaded.committee()) {
@@ -487,7 +552,57 @@ public class CompetitionsController {
             }
         }
         memberChoice.setValue(null);
+        if (!committeeEditable.get()) {
+            memberChoice.setPromptText("Komisija je zaključana");
+            committeeHint.setText("Imenovanje i uklanjanje članova nije dozvoljeno nakon objave rezultata.");
+        } else if (memberChoice.getItems().isEmpty()) {
+            memberChoice.setPromptText("Nema dostupnih članova");
+            committeeHint.setText("Nema dodatnih aktivnih korisnika s ulogom komisije za imenovanje.");
+        } else {
+            memberChoice.setPromptText("Odaberite člana komisije");
+            committeeHint.setText("Za imenovanje odaberite člana, a za uklanjanje označite red u tabeli.");
+        }
+        showDistributionOverview();
         setOpen(detail, true);
+    }
+
+    private void showDistributionOverview() {
+        if (current == null) return;
+        long activeCount = committeeTable.getItems().stream()
+                .filter(member -> member.aktivan() && activeReviewerAccounts.contains(member.korisnikId())).count();
+        boolean loaded = overview != null;
+        long pending = loaded ? overview.pending() : 0;
+        submittedCount.setText(loaded ? Long.toString(overview.submitted()) : "—");
+        assignedCount.setText(loaded ? Long.toString(overview.assigned()) : "—");
+        unassignedCount.setText(loaded ? Long.toString(overview.submitted() - overview.assigned()) : "—");
+        pendingCount.setText(loaded ? Long.toString(pending) : "—");
+        distributeButton.setText(loaded && current.getStatus() == StatusKonkursa.ZATVOREN
+                ? "Raspodijeli prijave (" + pending + ")" : "Raspodijeli prijave");
+        distributeButton.setDisable(current.getStatus() != StatusKonkursa.ZATVOREN || !loaded
+                || pending == 0 || activeCount == 0);
+        AccountTask.message(distributionStatus,
+                KonkursLabels.distributionMessage(current.getStatus(), loaded, pending, activeCount), false);
+
+        StringBuilder notes = new StringBuilder();
+        if (loaded) {
+            if (overview.outsideDistribution() > 0) {
+                notes.append(overview.outsideDistribution()).append(" prijava bez neotkazane dodjele nije ")
+                        .append("obuhvaćeno automatskom raspodjelom (status prijave ili ranije otkazana dodjela).");
+            }
+            long assignedToActive = committeeTable.getItems().stream()
+                    .filter(member -> member.aktivan() && activeReviewerAccounts.contains(member.korisnikId()))
+                    .mapToLong(member -> overview.memberLoads().getOrDefault(member.korisnikId(), 0L)).sum();
+            long assignedToUnavailable = overview.assigned() - assignedToActive;
+            if (assignedToUnavailable > 0) {
+                if (!notes.isEmpty()) notes.append("\n");
+                notes.append(assignedToUnavailable).append(" dodjela pripada nedostupnim članovima komisije. ")
+                        .append("Postojeće dodjele nisu izmijenjene.");
+            }
+        } else {
+            notes.append("Brojevi prijava nisu dostupni. Kliknite Osvježi pregled.");
+        }
+        AccountTask.message(distributionExceptions, notes.toString(), false);
+        committeeTable.refresh();
     }
 
     // ------------------------------------------------------------------ konkurs
@@ -762,6 +877,38 @@ public class CompetitionsController {
     }
 
     // ------------------------------------------------------------------ komisija
+
+    @FXML
+    private void onRefreshDistribution() {
+        if (current != null) refreshList(current.getId(), null);
+    }
+
+    @FXML
+    private void onDistribute() {
+        if (current == null || current.getStatus() != StatusKonkursa.ZATVOREN || distributeButton.isDisabled()) {
+            return;
+        }
+        long id = current.getId();
+        SessionUser actor = Session.getCurrentUser();
+        if (!confirm("Raspodjela prijava", "Raspodijeliti nedodijeljene podnesene prijave konkursa „"
+                + current.getNaziv() + "” aktivnim članovima komisije?")) {
+            return;
+        }
+        AccountTask.run(screen, distributionFeedback, () -> distributionService.distribute(actor, id), result -> {
+            StringBuilder message = new StringBuilder(result.assigned() == 0
+                    ? "Nema novih prijava za raspodjelu."
+                    : "Uspješno raspodijeljeno prijava: " + result.assigned() + ".");
+            for (var member : result.members()) {
+                message.append("\n• ").append(member.name()).append(" — novo: ")
+                        .append(member.added()).append(", ukupno: ").append(member.total());
+            }
+            AccountTask.success(distributionFeedback, message.toString());
+            // Nakon commita dohvati stvarne brojeve, uključujući moguće paralelne izmjene.
+            overview = null;
+            showDistributionOverview();
+            loadDetail(id, null, message.toString());
+        });
+    }
 
     @FXML
     private void onAppoint() {

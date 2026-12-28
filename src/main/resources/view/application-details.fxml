@@ -52,6 +52,9 @@
                     text="Kopiraj broj protokola"
                     onAction="#onCopyProtocol"/>
 
+            <Button fx:id="reportButton" text="Pregledaj PDF izvještaj" styleClass="primary"
+                    disable="true" onAction="#onPreviewReport"/>
+
         </HBox>
 
         <Label fx:id="statusMessage"
@@ -313,7 +316,7 @@
                     <TableColumn fx:id="documentSizeColumn" text="Veličina" prefWidth="85"/>
                     <TableColumn fx:id="documentVersionColumn" text="Verzija" prefWidth="65"/>
                     <TableColumn fx:id="documentDateColumn" text="Postavljeno" prefWidth="140"/>
-                    <TableColumn fx:id="documentStatusColumn" text="Status" prefWidth="125"/>
+                    <TableColumn fx:id="documentStatusColumn" text="Status" prefWidth="150"/>
                     <TableColumn fx:id="documentNoteColumn" text="Napomena" prefWidth="150"/>
                 </columns>
             </TableView>
@@ -327,6 +330,22 @@
                         onAction="#onPreviewDocument" styleClass="primary"/>
             </HBox>
             <Label fx:id="previewStatusMessage" styleClass="status-message" wrapText="true"
+                   maxWidth="Infinity" visible="false" managed="false"/>
+            <Label fx:id="selectedReviewInfo" styleClass="details" wrapText="true"
+                   maxWidth="Infinity" visible="false" managed="false"/>
+            <HBox fx:id="reviewActions" spacing="10" alignment="CENTER_LEFT">
+                <Label fx:id="reviewHint" wrapText="true" styleClass="secondary"
+                       HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                <Button fx:id="approveDocumentButton" text="Odobri dokument"
+                        onAction="#onApproveDocument" styleClass="primary" disable="true"/>
+                <Button fx:id="rejectDocumentButton" text="Odbij dokument"
+                        onAction="#onRejectDocument" styleClass="danger" disable="true"/>
+                <Button fx:id="requestSupplementButton" text="Zatraži dopunu" onAction="#onRequestSupplement"
+                        visible="false" managed="false" disable="true"/>
+            </HBox>
+            <Label fx:id="reviewStatusMessage" styleClass="status-message" wrapText="true"
+                   maxWidth="Infinity" visible="false" managed="false"/>
+            <Label fx:id="supplementFeedback" styleClass="status-message" wrapText="true"
                    maxWidth="Infinity" visible="false" managed="false"/>
         </VBox>
 
