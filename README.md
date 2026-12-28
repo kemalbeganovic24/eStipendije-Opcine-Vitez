@@ -154,6 +154,37 @@ zahtjeve zaključanog konkursa ili ranije podnesene prijave.
 ### Statusi prijave
 DRAFT, PODNESENA, U_PROVJERI, DOPUNA_TRAŽENA, PROVJERENA, BODOVANA, NA_RANG_LISTI, ODOBRENA, ODBIJENA, ŽALBA, KONAČNA, POVUČENA
 
+#### VES-53 — Dozvoljeni prelazi statusa
+
+Centralna pravila su definisana u `StatusPrijave` i dostupna kroz
+`ApplicationStatusService`. Nazivi u kodu i bazi ostaju nepromijenjeni.
+
+| Trenutni status | Dozvoljeni sljedeći statusi |
+|---|---|
+| DRAFT | PODNESENA |
+| PODNESENA | U_PROVJERI, DOPUNA_TRAZENA, POVUCENA |
+| U_PROVJERI | PROVJERENA, DOPUNA_TRAZENA |
+| DOPUNA_TRAZENA | U_PROVJERI, POVUCENA |
+| PROVJERENA | BODOVANA, DOPUNA_TRAZENA |
+| BODOVANA | NA_RANG_LISTI |
+| NA_RANG_LISTI | ZALBA, ODOBRENA, ODBIJENA |
+| ZALBA | NA_RANG_LISTI |
+| ODOBRENA | KONACNA |
+| ODBIJENA | KONACNA |
+| KONACNA | — (završno stanje) |
+| POVUCENA | — (završno stanje) |
+
+Direktni prelazi iz PODNESENA i PROVJERENA u DOPUNA_TRAZENA
+zadržani su radi kompatibilnosti s postojećim triggerom pregleda dokumenata.
+Ovo su strukturna pravila; ovlaštenja, rokovi, obavezni dokumenti i drugi
+poslovni preduslovi i dalje se provjeravaju u namjenskim servisima.
+Prelaz u POVUCENA ne znači automatsko povlačenje po isteku roka.
+DAO odbija nedozvoljene prelaze i koristi očekivani trenutni status u
+uslovu UPDATE-a radi zaštite od zastarjelih izmjena. Podnošenje prijave
+koristi centralni servis u postojećoj transakciji, uz postojeći audit i
+generisanje protokola. Nema izmjena sheme ili SQL triggera; direktni SQL
+izvan aplikacije nije obuhvaćen ovom servisnom validacijom.
+
 ---
 
 ## 5. Arhitektura
