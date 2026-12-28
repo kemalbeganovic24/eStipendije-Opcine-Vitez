@@ -502,4 +502,51 @@
     -fx-padding: 34;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.10), 18, 0, 0, 4);
 }
+.titled-pane.supplement-pane {
+    -fx-box-border: transparent;
+}
 
+.titled-pane.supplement-pane > .title {
+    -fx-background-color: -c-subtle;
+    -fx-background-radius: 10;
+    -fx-border-color: -c-border;
+    -fx-border-radius: 10;
+    -fx-padding: 10 14;
+    -fx-text-fill: -c-text;
+}
+
+.titled-pane.supplement-pane:expanded > .title {
+    -fx-background-radius: 10 10 0 0;
+    -fx-border-radius: 10 10 0 0;
+}
+
+.titled-pane.supplement-pane > .title:hover {
+    -fx-background-color: -c-hover;
+}
+
+.titled-pane.supplement-pane > .title > .text {
+    -fx-font-weight: bold;
+    -fx-fill: -c-text;
+}
+
+.titled-pane.supplement-pane > .title > .arrow-button > .arrow {
+    -fx-background-color: -c-primary;
+}
+
+.titled-pane.supplement-pane > *.content {
+    -fx-background-color: -c-surface;
+    -fx-background-radius: 0 0 10 10;
+    -fx-border-color: -c-border;
+    -fx-border-radius: 0 0 10 10;
+    -fx-border-width: 0 1 1 1;
+    -fx-padding: 12;
+}
+
+.titled-pane.supplement-pane.has-requests > .title {
+    -fx-background-color: -c-danger-bg;
+    -fx-border-color: -c-danger;
+}
+
+.titled-pane.supplement-pane.has-requests > .title > .text {
+    -fx-fill: -c-danger;
+}

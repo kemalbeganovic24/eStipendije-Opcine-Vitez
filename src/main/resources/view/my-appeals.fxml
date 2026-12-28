@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.MyAppealsController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Moje žalbe" styleClass="page-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Osvježi" onAction="#onRefresh" styleClass="quiet"/>
+            <Button fx:id="appealButton" text="Podnesi žalbu" onAction="#onAppeal" styleClass="primary" disable="true"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <VBox styleClass="card" spacing="10" minWidth="0">
+            <Label text="Objavljene preliminarne liste na kojima se nalazi vaša prijava" styleClass="section-title"
+                   wrapText="true"/>
+            <TableView fx:id="table" prefHeight="300" minHeight="180" minWidth="0">
+                <placeholder><Label text="Nema objavljenih preliminarnih lista za vašu prijavu."/></placeholder>
+                <columns>
+                    <TableColumn fx:id="competitionColumn" text="Konkurs" prefWidth="200" minWidth="85"/>
+                    <TableColumn fx:id="categoryColumn" text="Kategorija" prefWidth="160" minWidth="85"/>
+                    <TableColumn fx:id="listColumn" text="Lista" prefWidth="90" minWidth="60"/>
+                    <TableColumn fx:id="positionColumn" text="Pozicija" prefWidth="75" minWidth="60"/>
+                    <TableColumn fx:id="totalColumn" text="Bodovi" prefWidth="75" minWidth="60"/>
+                    <TableColumn fx:id="itemColumn" text="Rezultat" prefWidth="120" minWidth="80"/>
+                    <TableColumn fx:id="deadlineColumn" text="Rok za žalbu" prefWidth="140" minWidth="90"/>
+                    <TableColumn fx:id="appealColumn" text="Žalba" prefWidth="100" minWidth="70"/>
+                </columns>
+            </TableView>
+            <Label fx:id="detailLabel" styleClass="secondary" wrapText="true"/>
+        </VBox>
+    </VBox>
+</ScrollPane>

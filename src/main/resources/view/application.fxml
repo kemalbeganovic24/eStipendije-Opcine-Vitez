@@ -27,8 +27,7 @@
     <ScrollPane fx:id="scroll" fitToWidth="true" hbarPolicy="NEVER" minHeight="0" VBox.vgrow="ALWAYS">
         <VBox spacing="12">
             <padding><Insets right="6" bottom="4"/></padding>
-            <TitledPane fx:id="supplementPane" text="Zahtjevi za dopunu" expanded="false">
-                <content>
+            <TitledPane fx:id="supplementPane" text="Zahtjevi za dopunu" expanded="false" styleClass="supplement-pane">                <content>
                     <VBox spacing="8">
                         <HBox alignment="CENTER_RIGHT">
                             <Button text="Osvježi dopune" onAction="#onRefreshSupplements" styleClass="quiet"/>

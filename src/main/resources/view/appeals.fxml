@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.AppealsController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Žalbe" styleClass="page-title"/>
+            <Label fx:id="count" text="0 od 0" styleClass="badge"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Osvježi" onAction="#onRefresh" styleClass="quiet"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <VBox styleClass="card" spacing="12">
+            <FlowPane hgap="12" vgap="10">
+                <VBox spacing="5">
+                    <Label text="Konkurs" styleClass="field-label"/>
+                    <ComboBox fx:id="competitionFilter" prefWidth="260"/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text="Status žalbe" styleClass="field-label"/>
+                    <ComboBox fx:id="statusFilter" prefWidth="170"/>
+                </VBox>
+            </FlowPane>
+        </VBox>
+
+        <VBox styleClass="card" spacing="10" minWidth="0">
+            <HBox alignment="CENTER_LEFT" spacing="8">
+                <Label text="Evidencija žalbi" styleClass="section-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="startButton" text="Započni obradu" onAction="#onStart" disable="true"/>
+                <Button fx:id="acceptButton" text="Usvoji" onAction="#onAccept" styleClass="primary" disable="true"/>
+                <Button fx:id="rejectButton" text="Odbij" onAction="#onReject" disable="true"/>
+            </HBox>
+            <TableView fx:id="table" prefHeight="280" minHeight="160" minWidth="0">
+                <placeholder><Label text="Nema žalbi."/></placeholder>
+                <columns>
+                    <TableColumn fx:id="protocolColumn" text="Protokol" prefWidth="150" minWidth="75"/>
+                    <TableColumn fx:id="studentColumn" text="Student" prefWidth="150" minWidth="85"/>
+                    <TableColumn fx:id="listColumn" text="Lista" prefWidth="260" minWidth="100"/>
+                    <TableColumn fx:id="submittedColumn" text="Podnesena" prefWidth="140" minWidth="90"/>
+                    <TableColumn fx:id="statusColumn" text="Status" prefWidth="95" minWidth="70"/>
+                    <TableColumn fx:id="resolverColumn" text="Odluku donio" prefWidth="140" minWidth="85"/>
+                </columns>
+            </TableView>
+            <TextArea fx:id="detail" prefRowCount="10" editable="false" wrapText="true"/>
+        </VBox>
+    </VBox>
+</ScrollPane>
