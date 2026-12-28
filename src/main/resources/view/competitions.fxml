@@ -114,7 +114,43 @@
                             <Button fx:id="removeMemberButton" text="Ukloni" styleClass="danger"
                                     onAction="#onRemoveMember"/>
                         </HBox>
-                        <TableView fx:id="committeeTable" prefHeight="230"/>
+                        <Label fx:id="committeeHint" styleClass="secondary" wrapText="true" maxWidth="Infinity"/>
+                        <TableView fx:id="committeeTable" prefHeight="200"/>
+                        <Separator/>
+                        <HBox spacing="10" alignment="CENTER_LEFT">
+                            <Label text="Pregled raspodjele" styleClass="section-title"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Button text="Osvježi pregled" onAction="#onRefreshDistribution" styleClass="quiet"/>
+                        </HBox>
+                        <HBox spacing="8">
+                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
+                                <Label text="Zaprimljene" styleClass="secondary" wrapText="true"/>
+                                <Label fx:id="submittedCount" text="—" styleClass="title"/>
+                            </VBox>
+                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
+                                <Label text="Dodijeljene" styleClass="secondary" wrapText="true"/>
+                                <Label fx:id="assignedCount" text="—" styleClass="title"/>
+                            </VBox>
+                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
+                                <Label text="Nedodijeljene" styleClass="secondary" wrapText="true"/>
+                                <Label fx:id="unassignedCount" text="—" styleClass="title"/>
+                            </VBox>
+                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
+                                <Label text="Za raspodjelu" styleClass="secondary" wrapText="true"/>
+                                <Label fx:id="pendingCount" text="—" styleClass="title"/>
+                            </VBox>
+                        </HBox>
+                        <Label fx:id="distributionStatus" wrapText="true" maxWidth="Infinity" styleClass="status-message"/>
+                        <Label fx:id="distributionExceptions" wrapText="true" maxWidth="Infinity" styleClass="status-message"
+                               visible="false" managed="false"/>
+                        <HBox spacing="8" alignment="CENTER_LEFT">
+                            <Button fx:id="distributeButton" text="Raspodijeli prijave"
+                                    onAction="#onDistribute" styleClass="primary"/>
+                            <ProgressIndicator fx:id="distributionProgress" prefWidth="24" prefHeight="24"
+                                               visible="false" managed="false"/>
+                        </HBox>
+                        <Label fx:id="distributionFeedback" wrapText="true" maxWidth="Infinity" styleClass="status-message"
+                               visible="false" managed="false"/>
                     </VBox>
                 </Tab>
             </TabPane>

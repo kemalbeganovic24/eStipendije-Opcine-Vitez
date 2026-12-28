@@ -55,6 +55,19 @@ final class JdbcQueries {
         }
     }
 
+    static void executeBatchExactly(PreparedStatement statement, int expected) throws SQLException {
+        int[] counts = statement.executeBatch();
+        if (counts.length != expected) {
+            throw new SQLException("Nepotpun grupni upis.");
+        }
+        for (int count : counts) {
+            if (count != 1 && count != Statement.SUCCESS_NO_INFO) {
+                throw new SQLException("Grupni upis nije uspio.");
+            }
+        }
+        statement.clearBatch();
+    }
+
     static boolean modify(Connection connection, String sql, Object... values) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             bind(statement, values);

@@ -22,6 +22,7 @@ import org.example.model.Student;
 import org.example.model.User;
 import org.example.service.ApplicationDraft;
 import org.example.service.ApplicationService;
+import org.example.service.AssignmentDistributionService;
 import org.example.service.KonkursInputs;
 import org.example.service.KonkursService;
 import org.example.util.Session;
@@ -121,7 +122,10 @@ class CompetitionsScreenIntegrationTest {
             when(service.listCompetitions()).thenReturn(List.of(old, open, draft));
             when(service.getCompetition(2L)).thenReturn(open);
             when(service.getCompetition(3L)).thenReturn(draft);
-        }); var tasks = synchronousTasks()) {
+        }); var distribution = mockConstruction(AssignmentDistributionService.class, (service, context) ->
+                when(service.overview(any(), anyLong())).thenReturn(
+                        new AssignmentDistributionService.Overview(0, 0, 0, Map.of())));
+             var tasks = synchronousTasks()) {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/view/competitions.fxml"));
             Parent root = loader.load();
             ThemeManager.apply(new Scene(root, 840, 480));
@@ -146,6 +150,8 @@ class CompetitionsScreenIntegrationTest {
             assertSame(open, table.getSelectionModel().getSelectedItem());
             assertTrue(details.isVisible());
             assertTrue(((Button) nodes.get("addTemplatesButton")).isDisabled());
+            assertTrue(((Button) nodes.get("distributeButton")).isDisabled());
+            assertEquals("0", ((Label) nodes.get("pendingCount")).getText());
             var service = services.constructed().getFirst();
             verify(service).listCompetitions();
             verify(service).getCompetition(2L);
