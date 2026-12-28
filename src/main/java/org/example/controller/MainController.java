@@ -29,9 +29,12 @@ public class MainController {
     @FXML private StackPane content;
     @FXML private Node home;
     private Node applicationsListPage;
+    private Node assignedApplicationsPage;
+    private AssignedApplicationsController assignedApplicationsController;
     @FXML private Button competitionsItem;
     @FXML private Button applicationItem;
     @FXML private Button applicationsListItem;
+    @FXML private Button rankingItem;
 
     private final AuthService authService = new AuthService();
     private Button activeItem;
@@ -54,6 +57,8 @@ public class MainController {
         applicationItem.setVisible(canApply);
         applicationItem.setManaged(canApply);
 
+
+
         boolean isAdmin = user.role() == Role.ADMIN;
         usersItem.setVisible(isAdmin);
         usersItem.setManaged(isAdmin);
@@ -64,7 +69,12 @@ public class MainController {
         boolean canReview = isAdmin || user.role() == Role.KOMISIJA;
         applicationsListItem.setVisible(canReview);
         applicationsListItem.setManaged(canReview);
-        if (user.role() == Role.KOMISIJA) applicationsListItem.setText("Dodijeljene prijave");
+        if (user.role() == Role.KOMISIJA) {
+            applicationsListItem.setText("Moje dodijeljene prijave");
+            applicationsListItem.setWrapText(true);
+        }
+        rankingItem.setVisible(canReview);
+        rankingItem.setManaged(canReview);
 
         boolean isStudent = user.role() == Role.STUDENT;
         candidateItem.setVisible(isStudent);
@@ -100,12 +110,25 @@ public class MainController {
         }
     }
 
+    @FXML
+    private void onRanking() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && (user.role() == Role.ADMIN || user.role() == Role.KOMISIJA)) {
+            loadPage(rankingItem, "ranking.fxml");
+        }
+    }
+
 
     @FXML
     private void onApplicationsList() {
         SessionUser user = Session.getCurrentUser();
 
         if (user == null || (user.role() != Role.ADMIN && user.role() != Role.KOMISIJA)) {
+            return;
+        }
+
+        if (user.role() == Role.KOMISIJA) {
+            openAssignedApplications();
             return;
         }
 
@@ -135,6 +158,24 @@ public class MainController {
                     "Lista prijava nije dostupna.",
                     true
             );
+        }
+    }
+
+    private void openAssignedApplications() {
+        try {
+            if (assignedApplicationsPage == null) {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/view/assigned-applications.fxml"));
+                Node page = loader.load();
+                AssignedApplicationsController controller = loader.getController();
+                controller.setOnOpenDetails(this::openApplicationDetails);
+                assignedApplicationsPage = page;
+                assignedApplicationsController = controller;
+            }
+            // Preserve filters but re-read permissions, assignments and statuses on every return.
+            assignedApplicationsController.refresh();
+            setPage(applicationsListItem, assignedApplicationsPage);
+        } catch (IOException exception) {
+            AccountTask.message(navigationStatus, "Moje dodijeljene prijave nisu dostupne.", true);
         }
     }
 

@@ -46,7 +46,7 @@ public final class DocumentPreviewService {
 
     public DocumentPreview open(SessionUser actor, long applicationId, long documentId) throws SQLException {
         ApplicationReviewAccess.requireRole(actor);
-        if (applicationId <= 0 || documentId <= 0) {
+        if (applicationId <= 0 || documentId == 0) {
             throw new IllegalArgumentException("Odaberite ispravan dokument.");
         }
         // Ne držimo zaključane redove baze za vrijeme mrežnog preuzimanja.
@@ -58,7 +58,8 @@ public final class DocumentPreviewService {
             if (!metadata.equals(authorizedMetadata(c, actor, applicationId, documentId))) {
                 throw new IllegalArgumentException("Dokument je promijenjen. Osvježite detalje prijave.");
             }
-            audit.log(c, actor.id(), "DOCUMENT_DOWNLOAD", "dokumenti_prijave", documentId,
+            audit.log(c, actor.id(), "DOCUMENT_DOWNLOAD", DocumentDao.previewEntity(documentId),
+                    DocumentDao.previewRowId(documentId),
                     "Preuzimanje sadržaja za pregled u aplikaciji.");
             return null;
         }, connections);
@@ -76,12 +77,11 @@ public final class DocumentPreviewService {
     }
 
     private DocumentDao.PdfMetadata authorizedMetadata(Connection c, SessionUser actor,
-                                                         long applicationId, long documentId) throws SQLException {
+                                                       long applicationId, long documentId) throws SQLException {
         ApplicationReviewAccess.requireApplication(c, actor, applicationId);
-        var document = documents.findById(c, documentId)
-                .filter(d -> Objects.equals(d.getPrijavaId(), applicationId))
+        long pdfId = documents.findPreviewPdfId(c, applicationId, documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Dokument ne pripada odabranoj prijavi."));
-        return documents.findPdfById(c, document.getPdfDatotekaId())
+        return documents.findPdfById(c, pdfId)
                 .orElseThrow(() -> new IllegalArgumentException("Datoteka dokumenta nije dostupna."));
     }
 

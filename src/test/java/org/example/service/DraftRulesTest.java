@@ -97,19 +97,34 @@ class DraftRulesTest {
     }
 
     @Test
-    void incompleteStudiesCanBeSavedButInvalidAverageCannot() {
-        var empty = new Studies("", "", "", null, null, null);
-        assertNull(empty.validated(false).faculty());
-        assertThrows(IllegalArgumentException.class, () -> empty.validated(true));
+    void requiresContactAndStudyFieldsAndLimitsYearToSix() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new ApplicationDraft.Contact(" ", "Adresa", "Vitez", "Vitez", "061").validated());
+        assertThrows(IllegalArgumentException.class, () ->
+                new ApplicationDraft.Contact("Ime", "Adresa", "Vitez", "Vitez", null).validated());
+        assertThrows(IllegalArgumentException.class, studies::validated);
+        assertThrows(IllegalArgumentException.class, () ->
+                new Studies("", "F", "S", CiklusStudija.I, 1, BigDecimal.TEN).validated());
+        assertThrows(IllegalArgumentException.class, () ->
+                new Studies("U", "F", "S", CiklusStudija.I, 7, BigDecimal.TEN).validated());
+        assertEquals(6, new Studies("U", "F", "S", CiklusStudija.I, 6, BigDecimal.TEN).validated().year());
         assertEquals(new BigDecimal("8.90"), DraftRules.decimal(" 8,90 ", "Prosjek"));
         assertThrows(IllegalArgumentException.class, () ->
-                new Studies(null, null, null, null, null, new BigDecimal("10.01")).validated(false));
+                new Studies("U", "F", "S", CiklusStudija.I, 1, new BigDecimal("10.01")).validated());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"-1", "1.000,00", "8,111", "abc", "1e3"})
     void badAmountsAreRejected(String value) {
         assertThrows(IllegalArgumentException.class, () -> DraftRules.decimal(value, "Iznos"));
+    }
+
+    @Test
+    void rejectsMultipleIncomesForTheSameMember() {
+        var pay = new Income(IncomeType.PLATA, null, BigDecimal.TEN);
+        var father = new HouseholdMember(-1, "Otac", Relation.OTAC, 1970, MemberStatus.ZAPOSLEN,
+                false, List.of(pay, pay));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.validateHousehold(List.of(student, father)));
     }
 
     @Test
@@ -148,5 +163,29 @@ class DraftRulesTest {
         var requirement = new RequiredDocument(1L, null, 1, true, 2, 2, CiklusStudija.I, null, target, null, true);
         requirement.setId(id);
         return requirement;
+    }
+    @Test
+    void averageBelowCategoryMinimumBlocksSubmission() {
+        var category = new org.example.model.Kategorija(1L, "Opća", null, 5L, new BigDecimal("8.00"), true);
+        assertDoesNotThrow(() -> DraftRules.requireAverage(category, new BigDecimal("8.00")));
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> DraftRules.requireAverage(category, new BigDecimal("7.99")));
+        assertTrue(error.getMessage().contains("ispod minimuma"));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.requireAverage(category, null));
+        var open = new org.example.model.Kategorija(1L, "Bez minimuma", null, 5L, null, true);
+        assertDoesNotThrow(() -> DraftRules.requireAverage(open, new BigDecimal("6.00")));
+    }
+
+    @Test
+    void missingRequiredDocumentsAreReported() {
+        var required = new RequiredDocument(1L, null, 1, true, null, null, null, null, OdnosiSeNa.STUDENT, null, true);
+        required.setId(7L);
+        var optional = new RequiredDocument(1L, null, 2, false, null, null, null, null, OdnosiSeNa.STUDENT, null, true);
+        optional.setId(8L);
+        var slots = Map.of(new Slot(7, null), required, new Slot(8, null), optional);
+        assertEquals(List.of(new Slot(7, null)), DraftRules.missingDocuments(slots, Map.of()));
+        var file = new DraftDocument(new Slot(7, null), "a.pdf", 1, 10, "k.pdf", "a".repeat(64),
+                DraftDocument.Integrity.VERIFIED);
+        assertTrue(DraftRules.missingDocuments(slots, Map.of(new Slot(7, null), file)).isEmpty());
     }
 }

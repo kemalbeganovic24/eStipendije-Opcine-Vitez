@@ -36,8 +36,14 @@ public class LoginController {
     private void onLogin() {
         String username = usernameField.getText();
         String password = passwordField.getText();
-        if (username == null || username.isBlank() || password == null || password.isEmpty()) {
-            showError("Unesite korisničko ime i lozinku.");
+        if (username == null || username.isBlank()) {
+            showError("Unesite korisničko ime.");
+            usernameField.requestFocus();
+            return;
+        }
+        if (password == null || password.isBlank()) {
+            showError("Unesite lozinku.");
+            passwordField.requestFocus();
             return;
         }
 

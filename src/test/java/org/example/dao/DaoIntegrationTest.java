@@ -542,6 +542,49 @@ class DaoIntegrationTest {
     }
 
 
+    @Test
+    void createsDistributedAssignmentAndAuditOnRealMysql() throws SQLException {
+        Fixture fixture = insertDraft();
+        submit(fixture);
+        fixture.competition().setStatus(StatusKonkursa.ZATVOREN);
+        assertTrue(competitions.update(connection, fixture.competition(), StatusKonkursa.OTVOREN));
+        long competitionId = fixture.competition().getId();
+        appointReviewer(competitionId, fixture.reviewer());
+        assertEquals(StatusKonkursa.ZATVOREN,
+                competitions.findByIdForUpdate(connection, competitionId).orElseThrow().getStatus());
+        assertEquals(List.of(fixture.reviewer()),
+                new CommitteeDao().lockActiveReviewers(connection, competitionId).stream()
+                        .map(CommitteeDao.ActiveReviewer::id).toList());
+        assertEquals(List.of(fixture.application().getId()),
+                assignments.lockApplications(connection, competitionId).stream()
+                        .map(AssignmentDao.Candidate::id).toList());
+        assertTrue(assignments.lockAssignments(connection, competitionId).isEmpty());
+        var beforeOverview = assignments.distributionGroups(connection, competitionId);
+        assertEquals(1, beforeOverview.size());
+        assertEquals(1L, beforeOverview.getFirst().pending());
+        assertEquals(0L, beforeOverview.getFirst().assigned());
+        var batch = List.of(new Assignment(fixture.application().getId(), fixture.reviewer(), fixture.admin()));
+        Savepoint beforeDistribution = connection.setSavepoint();
+        assignments.insertDistributed(connection, batch);
+        audit.logDistributedAssignments(connection, batch);
+        var assignment = assignments.findByApplicationId(connection, fixture.application().getId()).orElseThrow();
+        assertEquals(StatusDodjele.DODIJELJENA, assignment.getStatus());
+        assertEquals(fixture.reviewer(), assignment.getKomisijaKorisnikId());
+        assertEquals(1, assignments.lockAssignments(connection, competitionId).size());
+        var afterOverview = assignments.distributionGroups(connection, competitionId);
+        assertEquals(1, afterOverview.size());
+        assertEquals(fixture.reviewer(), afterOverview.getFirst().reviewerId());
+        assertEquals(1L, afterOverview.getFirst().assigned());
+        assertEquals(0L, afterOverview.getFirst().pending());
+        assertTrue(audit.findByEntity(connection, "dodjele_prijava", assignment.getId()).stream()
+                .anyMatch(event -> event.getAkcija() == AkcijaAuditLog.INSERT
+                        && fixture.admin() == event.getKorisnikId()));
+        assertThrows(SQLException.class, () -> assignments.insertDistributed(connection, batch));
+        connection.rollback(beforeDistribution);
+        assertTrue(assignments.findByApplicationId(connection, fixture.application().getId()).isEmpty());
+        assertTrue(audit.findByEntity(connection, "dodjele_prijava", assignment.getId()).isEmpty());
+    }
+
     private long insertUser(String username, Role role) throws SQLException {
         String uniqueUsername = "ves24.fixture." + username;
         return users.insert(connection, "Test", "VES-24", uniqueUsername, uniqueUsername + "@example.invalid", "x".repeat(60), role);

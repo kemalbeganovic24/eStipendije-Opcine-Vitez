@@ -47,11 +47,66 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - Promjena lozinke, zaključavanje računa nakon više neuspjelih pokušaja
 
 ### Konkursi
+- Administrator na ekranu **Konkursi** može pretraživati naziv ili akademsku godinu i kombinovati filtere statusa i godine. Rezultati se mijenjaju tokom unosa. **Osvježi** ponovo učitava podatke uz zadržavanje dostupnih filtera, a **Očisti filtere** vraća sve konkurse.
 - Kreiranje i uređivanje konkursa, kategorija, rokova (datum i sat isteka roka)
 - Definisanje kriterija bodovanja i obaveznih dokumenata
 - Statusi konkursa: nacrt, otvoren, zatvoren, objavljen, arhiviran
 
+#### Kategorije konkursa (VES-37)
+
+U meniju **Konkursi** administrator bira nacrt, zatim **Kategorije → Dodaj iz obrasca**.
+Unosi kvotu za svaku željenu kategoriju. Prazna polja se preskaču. Predlošci prate
+[prijavne obrasce za 2025/2026. godinu](docs/Vitez_eStipendija_potrebna_dokumentacija.pdf).
+
+| Bez bodovanja | Uz bodovanje |
+| --- | --- |
+| BB1 – Učenici generacije srednje škole na prvoj godini studija | A – Visok prosjek ocjena |
+| BB2 – Studenti romske populacije | B – Deficitarna zanimanja |
+| BB3 – Studenti bez oba roditelja | C – Slabiji socioekonomski status |
+| BB4 – Studenti s invalidnošću 90% ili 100% | |
+
+**Spremi** dodaje odabrane kategorije kao aktivne u jednoj transakciji. Zbir svih aktivnih kvota
+ne smije preći broj stipendija konkursa. Za druge kategorije postoji **Dodaj ručno**.
+Naziv, opis, kvota, minimalni prosjek i aktivnost uređuju se preko **Izmijeni** dok je konkurs nacrt.
+Kriteriji i zahtijevani dokumenti podešavaju se zasebno na odgovarajućim karticama.
+
+#### Obavezni dokumenti po kategoriji (VES-39)
+
+U nacrtu konkursa otvorite **Dokumenti → Dodaj iz obrasca** i odaberite kategoriju.
+Za poznate kategorije aplikacija prepoznaje obrazac po nazivu. Za ručno unesene kategorije
+možete odabrati obrazac ili dodavati dokumente pojedinačno preko **Dodaj**.
+
+| Obrazac | Obavezni tipovi | Uslovni tipovi |
+| --- | ---: | ---: |
+| BB1 i BB2 | 5 | 0 |
+| BB3 | 6 | 0 |
+| BB4 | 7 | 0 |
+| A i B | 5 | 2 |
+| C | 6 | 5 |
+
+**Spremi** dodaje nedostajuće tipove u šifrarnik i nove zahtjeve za odabranu kategoriju.
+Za isti tip i istu osobu postojeći zahtjev kategorije ili cijelog konkursa ostaje nepromijenjen.
+Prije otvaranja provjerite neaktivne zahtjeve i ograničenja po godini ili ciklusu.
+Filter kategorije uključuje i zajedničke dokumente konkursa.
+
+Pri ručnom dodavanju dokumenta odaberite **Obavezno**, **Uslovno** ili **Opcionalno**.
+Za uslovni prilog u napomeni opišite kada se dostavlja. U koraku **Dokumenti** uz svaki zahtjev
+postoji zasebno dugme **Dodaj PDF**. Brojač pokazuje koliko obaveznih zahtjeva ima priložen PDF.
+Za BB3 oba smrtna lista prilažu se uz isti zahtjev.
+
+Ako je u koraku **Porodica** brat ili sestra označen kao student ili učenik, potvrda o školovanju
+iz obrasca C označava se kao obavezna uz imena iz kućne liste. Za dokaz o primanjima svakog člana
+prikazuje se uputa prema njegovom statusu. Za uslove koji se ne mogu utvrditi iz prijave
+student vidi oznaku **Uslovno** i objašnjenje.
+
+Na otvorenom DEMO konkursu za 2026/2027. nakon CIPS-a slijedi sedam dodatnih priloga iz
+obrazaca A i B. Tabele `dodatni_zahtjevi_nacrta` i `dodatni_prilozi_nacrta` čuvaju spisak
+i pojedinačne verzije PDF-ova. Prilozi su dio studentskog nacrta i ne mijenjaju službene
+zahtjeve zaključanog konkursa ili ranije podnesene prijave.
+
 ### Prijave i dokumenti
+- Svaki član može imati jedno primanje ili biti bez primanja. Nakon unosa plate, penzije, socijalne pomoći, honorara ili drugog primanja u koraku **Dokumenti** pojavljuje se polje za PDF s imenom člana. Pri promjeni vrste primanja prethodno priloženi dokaz treba izričito ukloniti. Tabela `dokazi_primanja_nacrta` čuva verzije dokaza za koje konkurs nema odgovarajući zahtjev.
+- Za nastavak i spremanje nacrta obavezna su sva polja ličnih podataka i studija. Godina studija u prijavi može biti od 1 do 6. U koraku **Porodica** prikazuju se broj članova, ukupna mjesečna primanja i prosjek po članu u KM. Prosjek uključuje podnosioca i članove bez primanja.
 - U desktop aplikaciji student otvara **Prijava na konkurs**, bira otvoreni konkurs i kategoriju te prolazi kroz **Lične podatke**, **Školovanje**, **Porodicu** i **Dokumente**. Dugme **Sačuvaj nacrt** sprema prijavu u statusu `DRAFT`. Ponovnim izborom istog konkursa nastavlja se postojeći nacrt. Podnošenje i dodjela broja protokola su zaseban korak.
 - Kontaktni podaci se čuvaju na studentskom profilu. Podaci o studiju se preuzimaju iz profila pri prvom unosu, a daljnje izmjene važe samo za tu prijavu. Kućna lista uključuje podnosioca i primanja po članu.
 - U koraku **Dokumenti** odaberite **Dodaj PDF** uz traženi dokument studenta ili člana domaćinstva. Možete odabrati više PDF-ova. **Zamijeni PDF** čuva novu verziju pojedinog priloga. **Ukloni** označava sve verzije tog priloga za brisanje, a **Vrati** poništava uklanjanje prije spremanja.
@@ -69,6 +124,10 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 - Ručna korekcija bodova uz obavezno obrazloženje
 - Rang-liste s pravilima izjednačenja, potvrda i objava
 - Čuvanje verzija rang-lista (preliminarna i konačna)
+
+#### VES-55 – Moje dodijeljene prijave
+
+Član komisije kroz zaseban ekran vidi isključivo svoje neotkazane dodjele za konkurse u kojima je aktivno imenovan. Račun i uloga se provjeravaju u servisu pri svakom učitavanju. Jedan parametrizovan upit vraća samo potrebne kolone i koristi postojeće indekse dodjela i članstva; ne učitava PDF, osjetljive podatke profila ni prijave drugih članova. Ukupan broj, konkursi i filtrirani rezultati potiču iz istog autorizovanog rezultata upita. Filteri obuhvataju konkurs, status prijave, status dodjele i doslovnu pretragu protokola ili tačnog ID-a studenta; osvježi i povratak iz detalja zadržavaju važeće filtere, ali ponovo učitavaju podatke. Neuspjelo osvježavanje ne ostavlja stare redove dostupnim. Detalji, dokumenti i njihove provjere prava koriste postojeću implementaciju VES-138 (i povezane VES zadatke kada se spoje). Ekran ne mijenja statuse, ne raspodjeljuje prijave i ne zahtijeva izmjene baze ili konfiguracije.
 
 ### Izvještaji i ugovori
 - Izvoz rang-lista i izvještaja u PDF (iText / PDFBox) i Excel
@@ -98,6 +157,37 @@ Student ne vidi tuđe prijave, korisnike ni postavke konkursa. Komisija ne unosi
 
 ### Statusi prijave
 DRAFT, PODNESENA, U_PROVJERI, DOPUNA_TRAŽENA, PROVJERENA, BODOVANA, NA_RANG_LISTI, ODOBRENA, ODBIJENA, ŽALBA, KONAČNA, POVUČENA
+
+#### VES-53 — Dozvoljeni prelazi statusa
+
+Centralna pravila su definisana u `StatusPrijave` i dostupna kroz
+`ApplicationStatusService`. Nazivi u kodu i bazi ostaju nepromijenjeni.
+
+| Trenutni status | Dozvoljeni sljedeći statusi |
+|---|---|
+| DRAFT | PODNESENA |
+| PODNESENA | U_PROVJERI, DOPUNA_TRAZENA, POVUCENA |
+| U_PROVJERI | PROVJERENA, DOPUNA_TRAZENA |
+| DOPUNA_TRAZENA | U_PROVJERI, POVUCENA |
+| PROVJERENA | BODOVANA, DOPUNA_TRAZENA |
+| BODOVANA | NA_RANG_LISTI |
+| NA_RANG_LISTI | ZALBA, ODOBRENA, ODBIJENA |
+| ZALBA | NA_RANG_LISTI |
+| ODOBRENA | KONACNA |
+| ODBIJENA | KONACNA |
+| KONACNA | — (završno stanje) |
+| POVUCENA | — (završno stanje) |
+
+Direktni prelazi iz PODNESENA i PROVJERENA u DOPUNA_TRAZENA
+zadržani su radi kompatibilnosti s postojećim triggerom pregleda dokumenata.
+Ovo su strukturna pravila; ovlaštenja, rokovi, obavezni dokumenti i drugi
+poslovni preduslovi i dalje se provjeravaju u namjenskim servisima.
+Prelaz u POVUCENA ne znači automatsko povlačenje po isteku roka.
+DAO odbija nedozvoljene prelaze i koristi očekivani trenutni status u
+uslovu UPDATE-a radi zaštite od zastarjelih izmjena. Podnošenje prijave
+koristi centralni servis u postojećoj transakciji, uz postojeći audit i
+generisanje protokola. Nema izmjena sheme ili SQL triggera; direktni SQL
+izvan aplikacije nije obuhvaćen ovom servisnom validacijom.
 
 ---
 
@@ -327,6 +417,8 @@ Za slanje novih PDF-ova u Cloudflare R2 popunite `r2.endpoint`, `r2.bucket`, `r2
 
 Pri spremanju nacrta aplikacija provjerava privremenu kopiju PDF-a, računa SHA-256 i šalje tu kopiju pod ključem `r2/prijava-<id>/<UUID>.pdf`. Izvorna datoteka ostaje netaknuta. Nakon uspješnog slanja u `pdf_datoteke` upisuje ključ objekta (`storage_kljuc`), generisani i izvorni naziv, veličinu, MIME tip `application/pdf`, SHA-256 i korisnika. Baza bilježi vrijeme postavljanja.
 
+**VES-54 – Raspodjela prijava:** administrator u zatvorenom konkursu otvara karticu **Komisija** i bira **Raspodijeli prijave**. Dodjeljuju se samo prijave u statusu PODNESENA bez postojeće dodjele; otkazane dodjele se ne obnavljaju automatski. Aktivna imenovanja i korisnički računi u ulozi KOMISIJA jedini su kandidati. Raspodjela uzima u obzir sve postojeće neotkazane dodjele nepovučenih prijava tog konkursa (uključujući završene), ne mijenja ih i nasumično bira između najmanje opterećenih članova. Prijave i njihovi statusi ostaju nepromijenjeni. Upisi i audit po dodjeli su u jednoj transakciji, uz zaključavanje konkursa, članstva i prijava. Kartica Komisija prikazuje agregirane brojeve zaprimljenih prijava (bez nacrta i povučenih), neotkazanih dodjela i prijava dostupnih za raspodjelu te broj dodjela po članu. Posebno upozorava na neraspodjeljive prijave i dodjele nedostupnim članovima; ne mijenja ih. Dugme je dostupno samo za zatvoren konkurs s aktivnom komisijom i novim prijavama. Rezultat prikazuje nove i ukupne dodjele po članu i ponovo dohvata statistiku; ponavljanje bez novih prijava ne stvara zapise. Integracijske testove pokretati samo na zasebnoj testnoj bazi.
+
 Pregled priloga za administratora i komisiju (VES-138): administrator otvara **Listu prijava**, a član komisije **Dodijeljene prijave**. Komisija vidi samo prijave koje su joj dodijeljene, za koje je aktivno imenovana i čija dodjela nije otkazana. Provjere važe i pri direktnom dohvatu detalja, preuzimanju dokumenta i promjeni stranice. U detaljima prijave odaberite red i kliknite **Pregledaj dokument** ili dvaput kliknite na red. Preglednik provjerava veličinu i SHA-256, evidentira preuzimanje u `audit_log` i prikazuje dokument unutar aplikacije bez privremene PDF kopije. Početno zumiranje je 50%, s korakom od 10% i opcijama prilagođavanja širini ili cijeloj stranici. Demonstracijski zapisi bez fizičkog fajla imaju jasnu poruku. Pregled ne odobrava niti odbija dokument. Trenutna baza i upload prihvataju isključivo PDF (uključujući skenirane slike unutar PDF-a); preglednik može renderovati i PNG/JPEG, ali samostalni slikovni prilozi nisu dostupni dok ih sloj pohrane ne podrži. Stari lokalni dokumenti dostupni su samo na računaru s odgovarajućom kopijom.
 
 Odobravanje i odbijanje dokumenata (VES-51): aktivni, dodijeljeni član komisije tokom provjere prijave može odabrati najnoviju verziju dokumenta na čekanju i kliknuti **Odobri dokument** ili **Odbij dokument**. Pri odbijanju je razlog obavezan, pri odobravanju napomena je opcionalna (do 2000 znakova). Odluka se ne može mijenjati nakon spremanja. Postojeći MySQL triggeri evidentiraju vrijeme, korisnika i audit zapis. Administrator zadržava pregled odluke i napomene bez prava odlučivanja. Status cijele prijave se ne mijenja ovom radnjom.
@@ -369,6 +461,8 @@ testove u zasebnom koraku `Run JUnit tests`; neuspješan test zaustavlja build. 
 pada ako Surefire ne pronađe nijedan test.
 
 Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
+
+JavaFX testovi liste konkursa i kategorija (VES-35 i VES-37) koriste probne podatke i ne pristupaju bazi. Pokreću se naredbom `.\mvnw.cmd "-Dtest=CompetitionsScreenIntegrationTest" "-Dtest.excluded.groups=" test`. Provjere kvota i transakcija (`KonkursCategoryTest`) koriste privremenu H2 bazu u memoriji i dio su redovnih testova.
 
 Za integracioni test uploada zamijenite `naziv-testnog-bucketa` nazivom zasebnog R2 bucketa.
 U lokalnom `application-local.properties` podesite `r2.endpoint`, `r2.access-key` i `r2.secret-key`
@@ -596,3 +690,13 @@ U razvoju. Zadnje ažuriranje: 21.11.2026.
 ## 19. Licenca i vlasništvo
 
 Prava na izvorni kod i uslovi korištenja bit će definisani ugovorom s Općinom Vitez i pravilima studenata.
+
+### Automatska odjava
+
+Korisnički unos u glavnom prozoru, JavaFX formularima, dijalozima i PDF pregledniku osvježava sesiju. Automatska registracija dodatnog prozora ne osvježava sesiju. Zadani rok neaktivnosti je 15 minuta. Za lokalnu provjeru postavite `app.session-timeout-minutes=1` u ignorisanom `application-local.properties`, ponovo pokrenite aplikaciju, koristite formular duže od jedne minute i zatim ostavite aplikaciju bez unosa jednu minutu. Nakon provjere vratite 15 minuta i ponovo pokrenite aplikaciju. Nativni sistemski dijalozi za izbor datoteke nisu JavaFX scene.
+
+JavaFX integracijski test prati unos u zasebnom dijalogu, ponovno otvaranje dijaloga i zamjenu scene; ne zahtijeva bazu:
+
+```powershell
+.\mvnw.cmd "-Dtest=SceneActivityTrackerIntegrationTest" "-Dtest.excluded.groups=" "-Destipendija.test.session.ui=true" test
+```

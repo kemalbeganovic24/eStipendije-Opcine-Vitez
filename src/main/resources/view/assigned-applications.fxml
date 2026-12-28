@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.AssignedApplicationsController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <FlowPane hgap="10" vgap="8" alignment="CENTER_LEFT">
+            <Label text="Moje dodijeljene prijave" styleClass="page-title" wrapText="true"/>
+            <Button text="Osvježi" onAction="#onRefresh" styleClass="quiet"/>
+        </FlowPane>
+
+        <HBox spacing="12" alignment="CENTER_LEFT">
+            <Label text="Ukupno dodijeljenih" styleClass="secondary"/>
+            <Label fx:id="total" text="—" styleClass="badge"/>
+            <Label text="Prikazano" styleClass="secondary"/>
+            <Label fx:id="count" text="—" styleClass="badge"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <VBox spacing="12" styleClass="card">
+            <FlowPane hgap="12" vgap="10">
+                <VBox spacing="5">
+                    <Label text="Konkurs" styleClass="field-label"/>
+                    <ComboBox fx:id="competitionFilter" prefWidth="240" minWidth="160" maxWidth="300"/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text="Status prijave" styleClass="field-label"/>
+                    <ComboBox fx:id="statusFilter" prefWidth="165"/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text="Status dodjele" styleClass="field-label"/>
+                    <ComboBox fx:id="assignmentFilter" prefWidth="155"/>
+                </VBox>
+            </FlowPane>
+            <TextField fx:id="searchField" promptText="Broj protokola ili ID studenta" onAction="#onSearch"
+                       accessibleText="Pretraga po broju protokola ili ID-u studenta"/>
+            <FlowPane hgap="10" vgap="8">
+                <Button text="Pretraži" onAction="#onSearch" styleClass="primary"/>
+                <Button text="Očisti filtere" onAction="#onClearFilters"/>
+            </FlowPane>
+        </VBox>
+
+        <VBox styleClass="card" spacing="10" minWidth="0">
+            <HBox alignment="CENTER_LEFT" spacing="8">
+                <Label text="Dodijeljene prijave" styleClass="section-title" wrapText="true"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="detailsButton" text="Detalji prijave" onAction="#onOpenDetails"
+                        styleClass="primary" disable="true"/>
+            </HBox>
+            <Label text="Odaberite prijavu za pregled detalja i dokumentacije."
+                   styleClass="secondary" wrapText="true"/>
+            <TableView fx:id="table" prefHeight="420" minHeight="220" minWidth="0">
+                <placeholder>
+                    <Label fx:id="emptyMessage" text="Učitavanje prijava…" wrapText="true"/>
+                </placeholder>
+                <columns>
+                    <TableColumn fx:id="protocolColumn" text="Protokol / ID" prefWidth="155" minWidth="75"/>
+                    <TableColumn fx:id="competitionColumn" text="Konkurs" prefWidth="230" minWidth="85"/>
+                    <TableColumn fx:id="statusColumn" text="Status prijave" prefWidth="130" minWidth="85"/>
+                    <TableColumn fx:id="assignmentColumn" text="Status dodjele" prefWidth="120" minWidth="85"/>
+                    <TableColumn fx:id="submittedColumn" text="Podnesena" prefWidth="140" minWidth="83"/>
+                    <TableColumn fx:id="assignedColumn" text="Dodijeljena" prefWidth="140" minWidth="83"/>
+                </columns>
+            </TableView>
+        </VBox>
+    </VBox>
+</ScrollPane>

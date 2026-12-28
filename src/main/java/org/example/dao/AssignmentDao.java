@@ -2,8 +2,10 @@ package org.example.dao;
 
 import org.example.model.Assignment;
 import org.example.model.StatusDodjele;
+import org.example.model.StatusPrijave;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -17,6 +19,59 @@ public final class AssignmentDao {
                 VALUES (?, ?, ?, ?)
                 """, assignment.getPrijavaId(), assignment.getKomisijaKorisnikId(),
                 assignment.getDodijelioKorisnikId(), assignment.getNapomena());
+    }
+
+    public record Candidate(long id, StatusPrijave status) {}
+    public record Existing(long applicationId, long reviewerId, StatusDodjele status) {}
+
+    public record DistributionGroup(Long reviewerId, long submitted, long assigned, long pending) {}
+
+    /** Agregirani pregled jednog konkursa, bez zaključavanja ili upisa. */
+    public List<DistributionGroup> distributionGroups(Connection connection, long competitionId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT d.komisija_korisnik_id,
+                       COUNT(*) AS submitted,
+                       COUNT(CASE WHEN d.status <> 'OTKAZANA' THEN 1 END) AS assigned,
+                       COUNT(CASE WHEN d.prijava_id IS NULL AND p.status = 'PODNESENA' THEN 1 END) AS pending
+                FROM prijave p LEFT JOIN dodjele_prijava d ON d.prijava_id = p.id
+                WHERE p.konkurs_id = ? AND p.status NOT IN ('DRAFT', 'POVUCENA')
+                GROUP BY d.komisija_korisnik_id
+                """, row -> new DistributionGroup(row.getObject(1, Long.class),
+                        row.getLong(2), row.getLong(3), row.getLong(4)), competitionId);
+    }
+
+    public List<Candidate> lockApplications(Connection connection, long competitionId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT id, status FROM prijave WHERE konkurs_id = ? ORDER BY id FOR UPDATE
+                """, row -> new Candidate(row.getLong("id"), JdbcQueries.readEnum(row, "status", StatusPrijave.class)), competitionId);
+    }
+
+    public List<Existing> lockAssignments(Connection connection, long competitionId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT d.prijava_id, d.komisija_korisnik_id, d.status
+                FROM dodjele_prijava d JOIN prijave p ON p.id = d.prijava_id
+                WHERE p.konkurs_id = ? ORDER BY d.prijava_id FOR UPDATE
+                """, row -> new Existing(row.getLong(1), row.getLong(2), JdbcQueries.readEnum(row, "status", StatusDodjele.class)), competitionId);
+    }
+
+    public void insertDistributed(Connection connection, List<Assignment> assignments) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                INSERT INTO dodjele_prijava (prijava_id, komisija_korisnik_id, dodijelio_korisnik_id)
+                VALUES (?, ?, ?)
+                """)) {
+            int pending = 0;
+            for (Assignment assignment : assignments) {
+                statement.setLong(1, assignment.getPrijavaId());
+                statement.setLong(2, assignment.getKomisijaKorisnikId());
+                statement.setLong(3, assignment.getDodijelioKorisnikId());
+                statement.addBatch();
+                if (++pending == 500) {
+                    JdbcQueries.executeBatchExactly(statement, pending);
+                    pending = 0;
+                }
+            }
+            if (pending > 0) JdbcQueries.executeBatchExactly(statement, pending);
+        }
     }
 
     public Optional<Assignment> findById(Connection connection, long id) throws SQLException {

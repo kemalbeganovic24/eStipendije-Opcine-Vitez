@@ -32,8 +32,11 @@ import org.example.service.DraftRules;
 import org.example.util.DateTimes;
 import org.example.util.ThemeManager;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 
 public class ApplicationController {
@@ -50,6 +53,7 @@ public class ApplicationController {
     @FXML private Label deadline;
     @FXML private VBox categoryBox;
     @FXML private ComboBox<Choice<Kategorija>> category;
+    @FXML private Label categoryInfo;
     @FXML private VBox identity;
     @FXML private Label fullName;
     @FXML private Label personalInfo;
@@ -66,12 +70,17 @@ public class ApplicationController {
     @FXML private TextField average;
     @FXML private Label minimum;
     @FXML private VBox members;
+    @FXML private Label memberCount;
+    @FXML private Label totalIncome;
+    @FXML private Label averageIncome;
+    @FXML private Label incomeError;
     @FXML private VBox attachments;
     @FXML private Label status;
     @FXML private HBox actions;
     @FXML private Button back;
     @FXML private Button next;
     @FXML private Button save;
+    @FXML private Button submit;
 
     private final ApplicationService service = new ApplicationService();
     private SessionUser actor;
@@ -97,7 +106,18 @@ public class ApplicationController {
         scroll.addEventFilter(ActionEvent.ACTION, event -> clearSuccess());
         scroll.addEventFilter(KeyEvent.KEY_TYPED, event -> clearSuccess());
         cycle.getItems().setAll(CiklusStudija.values());
-        year.getItems().setAll(IntStream.rangeClosed(1, 8).boxed().toList());
+        year.getItems().setAll(IntStream.rangeClosed(1, Studies.MAX_YEAR).boxed().toList());
+        category.valueProperty().addListener((observable, old, selected) -> {
+            show(categoryInfo, selected != null);
+            if (selected != null) {
+                Kategorija choice = selected.value();
+                String description = KonkursForms.text(choice.getOpis());
+                String average = choice.getMinProsjek() == null ? "" : "   ·   Minimalni prosjek: "
+                        + KonkursLabels.number(choice.getMinProsjek()).replace('.', ',');
+                categoryInfo.setText((description.isBlank() ? "" : description + "\n")
+                        + "Kvota stipendija: " + choice.getKvotaStipendija() + average);
+            }
+        });
         competition.valueProperty().addListener((observable, old, selected) -> {
             if (restoring || selected == null) {
                 return;
@@ -184,7 +204,8 @@ public class ApplicationController {
         faculty.setText(app.getFakultetSnapshot());
         program.setText(app.getSmjerSnapshot());
         cycle.setValue(app.getCiklusStudijaSnapshot());
-        year.setValue(app.getGodinaStudijaSnapshot());
+        Integer savedYear = app.getGodinaStudijaSnapshot();
+        year.setValue(year.getItems().contains(savedYear) ? savedYear : null);
         average.setText(KonkursLabels.number(app.getProsjekOcjenaSnapshot()).replace('.', ','));
         members.getChildren().clear();
         nextMemberKey = -1;
@@ -213,9 +234,8 @@ public class ApplicationController {
         boolean last = step == pages.size() - 1;
         show(back, step > 0);
         show(next, !last);
-        save.getStyleClass().remove("primary");
+        show(submit, last);
         if (last) {
-            save.getStyleClass().add("primary");
             files.display(categoryId(), studies(), household());
         } else if (step == 1) {
             var grade = category.getValue().value().getMinProsjek();
@@ -233,7 +253,7 @@ public class ApplicationController {
                     categoryId();
                     contact().validated();
                 }
-                case 1 -> studies().validated(true);
+                case 1 -> studies().validated();
                 case 2 -> DraftRules.validateHousehold(household());
                 default -> { return; }
             }
@@ -260,8 +280,31 @@ public class ApplicationController {
     private void addMember(HouseholdMember member) {
         members.getChildren().add(new HouseholdForm(member, () -> {
             members.getChildren().removeIf(node -> ((HouseholdForm) node).key() == member.key());
+            updateIncomeSummary();
             clearMessage();
-        }));
+        }, this::updateIncomeSummary));
+        updateIncomeSummary();
+    }
+
+    private void updateIncomeSummary() {
+        int count = members.getChildren().size();
+        memberCount.setText(Integer.toString(count));
+        try {
+            BigDecimal total = members.getChildren().stream().map(node -> ((HouseholdForm) node).monthlyIncome())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            totalIncome.setText(money(total));
+            averageIncome.setText(count == 0 ? "—" : money(total.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP)));
+            show(incomeError, false);
+        } catch (IllegalArgumentException error) {
+            totalIncome.setText("—");
+            averageIncome.setText("—");
+            incomeError.setText(error.getMessage());
+            show(incomeError, true);
+        }
+    }
+
+    private static String money(BigDecimal value) {
+        return String.format(Locale.GERMANY, "%,.2f KM", value);
     }
 
     private long categoryId() {
@@ -286,15 +329,56 @@ public class ApplicationController {
 
     @FXML
     private void onSave() {
+        int validating = 0;
         try {
             var app = draft.application();
-            Changes input = new Changes(app.getKonkursId(), categoryId(), app.getId(), app.getAzuriranAt(),
-                    draft.student().getAzuriranAt(), contact().validated(), studies().validated(false),
+            long selectedCategory = categoryId();
+            Contact validatedContact = contact().validated();
+            validating = 1;
+            Studies validatedStudies = studies().validated();
+            validating = 2;
+            Changes input = new Changes(app.getKonkursId(), selectedCategory, app.getId(), app.getAzuriranAt(),
+                    draft.student().getAzuriranAt(), validatedContact, validatedStudies,
                     household(), files.uploads(), files.removals());
             DraftRules.validateHousehold(input.members());
             AccountTask.run(screen, status, () -> service.save(actor, input), saved -> {
                 fill(saved);
                 AccountTask.success(status, "Nacrt je sačuvan. Prijava još nije podnesena.");
+            });
+        } catch (IllegalArgumentException error) {
+            if (validating != step) showStep(validating);
+            AccountTask.message(status, error.getMessage(), true);
+        }
+    }
+    @FXML
+    private void onSubmit() {
+        try {
+            var app = draft.application();
+            Changes input = new Changes(app.getKonkursId(), categoryId(), app.getId(), app.getAzuriranAt(),
+                    draft.student().getAzuriranAt(), contact().validated(), studies().validated(),
+                    household(), files.uploads(), files.removals());
+            DraftRules.validateHousehold(input.members());
+            ButtonType confirm = new ButtonType("Podnesi", ButtonBar.ButtonData.OK_DONE);
+            Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                    "Nakon podnošenja prijavu više nećete moći mijenjati.",
+                    confirm, new ButtonType("Odustani", ButtonBar.ButtonData.CANCEL_CLOSE));
+            alert.initOwner(screen.getScene().getWindow());
+            alert.setHeaderText("Podnijeti prijavu?");
+            alert.setTitle("Podnošenje prijave");
+            ThemeManager.apply(alert.getDialogPane());
+            if (alert.showAndWait().orElse(null) != confirm) {
+                return;
+            }
+            AccountTask.run(screen, status, () -> {
+                service.save(actor, input);
+                return service.submit(actor, input.competitionId());
+            }, submitted -> {
+                restoring = true;
+                competition.setValue(null);
+                competition.getItems().removeIf(item -> item.value().getId().equals(input.competitionId()));
+                restoring = false;
+                reset();
+                AccountTask.success(status, "Prijava je podnesena. Broj protokola: " + submitted.getBrojProtokola());
             });
         } catch (IllegalArgumentException error) {
             AccountTask.message(status, error.getMessage(), true);

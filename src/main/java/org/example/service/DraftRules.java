@@ -10,6 +10,8 @@ import org.example.model.RequiredDocument;
 import org.example.model.StatusKonkursa;
 import org.example.service.ApplicationDraft.Studies;
 import org.example.util.DateTimes;
+import org.example.model.DraftDocument;
+import org.example.model.Kategorija;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -46,13 +48,16 @@ public final class DraftRules {
         var keys = new HashSet<Long>();
         int year = LocalDate.now(DateTimes.LOCAL_ZONE).getYear();
         for (HouseholdMember member : members) {
-            AccountValidation.required(member.name(), "Ime i prezime člana", 200);
+            AccountValidation.personName(member.name(), "Ime i prezime člana", 200, true);
             if (!keys.add(member.key()) || member.relation() == null || member.status() == null
                     || member.applicant() != (member.relation() == Relation.STUDENT)) {
                 throw new IllegalArgumentException("Provjerite srodstvo i status članova domaćinstva.");
             }
             if (member.birthYear() < 1900 || member.birthYear() > year) {
                 throw new IllegalArgumentException("Godina rođenja mora biti između 1900. i " + year + ".");
+            }
+            if (member.incomes().size() > 1) {
+                throw new IllegalArgumentException("Za člana " + member.name() + " ostavite samo jedno primanje.");
             }
             for (Income income : member.incomes()) {
                 AccountValidation.optional(income.description(), "Opis primanja", 255);
@@ -91,5 +96,22 @@ public final class DraftRules {
             }
         }
         return result;
+    }
+    /** VES-111: prosjek mora zadovoljiti minimum odabrane kategorije. */
+    public static void requireAverage(Kategorija category, BigDecimal average) {
+        BigDecimal minimum = category.getMinProsjek();
+        if (minimum != null && (average == null || average.compareTo(minimum) < 0)) {
+            throw new IllegalArgumentException("Prosjek ocjena je ispod minimuma za kategoriju \""
+                    + category.getNaziv() + "\" (" + minimum.stripTrailingZeros().toPlainString().replace('.', ',')
+                    + ").");
+        }
+    }
+
+    /** VES-110: svaki obavezan prilog koji važi za ovu prijavu mora imati PDF. */
+    public static List<Slot> missingDocuments(Map<Slot, RequiredDocument> applicable,
+                                              Map<Slot, DraftDocument> attached) {
+        return applicable.entrySet().stream()
+                .filter(entry -> entry.getValue().isObavezan() && !attached.containsKey(entry.getKey().first()))
+                .map(Map.Entry::getKey).toList();
     }
 }

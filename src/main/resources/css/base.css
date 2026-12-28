@@ -39,6 +39,33 @@
     -fx-font-weight: bold;
 }
 
+.label.application-step {
+    -fx-alignment: center;
+    -fx-background-color: -c-surface;
+    -fx-background-radius: 8;
+    -fx-padding: 9 3;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -c-muted;
+}
+
+.label.application-step.active {
+    -fx-background-color: -c-primary;
+    -fx-text-fill: -c-on-primary;
+}
+
+.income-summary {
+    -fx-background-color: -c-selected;
+    -fx-background-radius: 12;
+    -fx-padding: 10 18;
+}
+
+.income-summary .income-value {
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -c-primary;
+}
+
 .label.meta-label {
     -fx-font-size: 12px;
 }
@@ -160,6 +187,11 @@
     -fx-font-weight: bold;
     -fx-font-size: 12px;
     -fx-padding: 3 9;
+}
+
+.badge.required {
+    -fx-background-color: -c-danger-bg;
+    -fx-text-fill: -c-danger;
 }
 
 .badge.active {

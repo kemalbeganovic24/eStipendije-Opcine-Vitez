@@ -18,6 +18,7 @@ import org.example.model.*;
 import org.example.service.ApplicationDetailsService;
 import org.example.service.DocumentPreviewService;
 import org.example.service.DocumentReviewService;
+import org.example.service.ScoringService;
 import org.example.service.DocumentPreview;
 import org.example.service.PdfValidation;
 import org.example.util.Session;
@@ -78,6 +79,17 @@ public class ApplicationDetailsController {
     @FXML private ProgressIndicator previewProgress;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentStatusColumn;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentNoteColumn;
+
+    @FXML private Label scoreTotalLabel;
+    @FXML private Label scoreStatusMessage;
+    @FXML private Button calculateButton;
+    @FXML private TableView<ScoringService.Line> scoreTable;
+    @FXML private TableColumn<ScoringService.Line, String> scoreCriterionColumn;
+    @FXML private TableColumn<ScoringService.Line, String> scoreMaxColumn;
+    @FXML private TableColumn<ScoringService.Line, String> scoreAutoColumn;
+    @FXML private TableColumn<ScoringService.Line, String> scoreFinalColumn;
+    @FXML private TableColumn<ScoringService.Line, String> scoreManualColumn;
+    private final ScoringService scoringService = new ScoringService();
 
     private final ApplicationDetailsService service =
             new ApplicationDetailsService();
@@ -179,7 +191,8 @@ public class ApplicationDetailsController {
                 )
         );
 
-        documentIdColumn.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue().id()));
+        documentIdColumn.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(
+                org.example.dao.DocumentDao.previewRowId(data.getValue().id())));
         documentTypeColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().type())));
         documentNameColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().name())));
         documentSizeColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(PdfValidation.sizeLabel(data.getValue().sizeBytes())));
@@ -205,6 +218,13 @@ public class ApplicationDetailsController {
         });
         documentNoteColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().note())));
         previewButton.disableProperty().bind(documentsTable.getSelectionModel().selectedItemProperty().isNull());
+        scoreCriterionColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().criterion()));
+        scoreMaxColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(points(data.getValue().max())));
+        scoreAutoColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(points(data.getValue().automatic())));
+        scoreFinalColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(points(data.getValue().finalPoints())));
+        scoreManualColumn.setCellValueFactory(data ->
+                new ReadOnlyStringWrapper(data.getValue().manual() ? "Ručna" : ""));
+        scoreTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         documentsTable.setRowFactory(table -> {
             TableRow<DocumentPreviewEntry> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
@@ -243,7 +263,7 @@ public class ApplicationDetailsController {
     }
 
     private static boolean isPendingLatest(DocumentPreviewEntry entry) {
-        return entry != null && entry.latest() && entry.status() == StatusDokumenta.NA_CEKANJU;
+        return entry != null && entry.id() > 0 && entry.latest() && entry.status() == StatusDokumenta.NA_CEKANJU;
     }
 
     private static String reviewStatusLabel(StatusDokumenta status) {
@@ -265,12 +285,15 @@ public class ApplicationDetailsController {
             reviewHint.setText("Odaberite dokument za provjeru.");
         } else {
             String details = reviewStatusLabel(entry.status()) + " · "
-                    + (entry.latest() ? "Zadnja verzija" : "Prethodna verzija");
+                    + (entry.id() < 0 ? "Prilog iz nacrta (samo pregled)"
+                            : entry.latest() ? "Zadnja verzija" : "Prethodna verzija");
             if (entry.reviewedAt() != null) details += " · Pregledano " + formatDate(entry.reviewedAt());
             if (entry.reviewedBy() != null) details += " · ID člana komisije: " + entry.reviewedBy();
             if (entry.note() != null && !entry.note().isBlank()) details += "\nNapomena: " + entry.note();
             selectedReviewInfo.setText(details);
-            if (!canReviewDocuments.get()) {
+            if (entry.id() < 0) {
+                reviewHint.setText("Ovaj prilog je dostupan samo za pregled.");
+            } else if (!canReviewDocuments.get()) {
                 reviewHint.setText("Odluka nije dostupna u trenutnoj fazi prijave ili dodjele.");
             } else if (!entry.latest()) {
                 reviewHint.setText("O prethodnoj verziji nije moguće odlučiti.");
@@ -326,6 +349,37 @@ public class ApplicationDetailsController {
                         loadDetails();
                     }
                 });
+    }
+
+    @FXML
+    private void onCalculateScores() {
+        if (applicationId == null) return;
+        SessionUser actor = Session.getCurrentUser();
+        long selectedId = applicationId;
+        AccountTask.run(screen, scoreStatusMessage, () -> {
+            scoringService.calculate(actor, selectedId);
+            return scoringService.lines(actor, selectedId);
+        }, lines -> {
+            showScores(lines);
+            AccountTask.success(scoreStatusMessage, "Bodovi su izračunati.");
+        });
+    }
+
+    private void loadScores() {
+        if (applicationId == null) return;
+        SessionUser actor = Session.getCurrentUser();
+        long selectedId = applicationId;
+        AccountTask.run(screen, scoreStatusMessage, () -> scoringService.lines(actor, selectedId), this::showScores);
+    }
+
+    private void showScores(java.util.List<ScoringService.Line> lines) {
+        scoreTable.setItems(FXCollections.observableArrayList(lines));
+        scoreTotalLabel.setText(lines.isEmpty() ? "Nije izračunato"
+                : "Ukupno: " + points(ScoringService.totalOf(lines)) + " bodova");
+    }
+
+    private static String points(java.math.BigDecimal value) {
+        return value == null ? "—" : value.toPlainString().replace('.', ',');
     }
 
     private void loadDetails() {
@@ -455,6 +509,7 @@ public class ApplicationDetailsController {
         applicationNoteLabel.setText(
                 value(application.getNapomena())
         );
+        loadScores();
     }
 
     private static String value(Object value) {
@@ -479,7 +534,7 @@ public class ApplicationDetailsController {
     private static String formatDate(LocalDateTime date) {
         return date == null
                 ? "Nije navedeno"
-                : date.format(DATE_FORMAT);
+                : org.example.util.DateTimes.formatDateTime(date);
     }
 
 

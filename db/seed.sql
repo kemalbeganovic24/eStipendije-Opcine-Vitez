@@ -228,6 +228,26 @@ INSERT INTO zahtjevi_dokumenata
 VALUES (@k_otvoreni,NULL,@tip_cips,TRUE,'STUDENT');
 SET @z_cips_otvoreni = LAST_INSERT_ID();
 
+-- Obje kategorije otvorenog demo konkursa imaju isti spisak priloga (A i B).
+-- Uvjerenje o prebivalištu i kopija lične karte su različiti dokumenti.
+INSERT INTO dodatni_zahtjevi_nacrta
+ (konkurs_id,tip_dokumenta_id,obavezan,napomena)
+SELECT @k_otvoreni,id,sifra NOT IN ('PORODICA_POGINULOG_BRANIOCA','DEMOBILISANI_BRANILAC'),
+ CASE sifra
+   WHEN 'LICNA_KARTA' THEN 'Kopija CIPS-ove lične karte.'
+   WHEN 'POTVRDA_STUDIRANJA' THEN 'Status redovnog studenta i godina studija. Original ili ovjerena kopija.'
+   WHEN 'UVJERENJE_OCJENE' THEN 'Prosjek ocjena iz prethodnih godina studija. Original ili ovjerena kopija.'
+   WHEN 'PRIJAVNI_OBRAZAC' THEN 'Popunjen i potpisan prijavni obrazac.'
+   WHEN 'ZIRO_RACUN' THEN 'Kopija žiro računa otvorenog u banci u BiH (KM).'
+   WHEN 'PORODICA_POGINULOG_BRANIOCA' THEN 'Uslovno: Ako pripadate porodici poginulog branioca ili šehida. Original.'
+   WHEN 'DEMOBILISANI_BRANILAC' THEN 'Uslovno: Ako je član porodice demobilisani branilac. Original ili ovjerena kopija.'
+ END
+FROM tipovi_dokumenata
+WHERE sifra IN ('LICNA_KARTA','POTVRDA_STUDIRANJA','UVJERENJE_OCJENE','PRIJAVNI_OBRAZAC',
+                'ZIRO_RACUN','PORODICA_POGINULOG_BRANIOCA','DEMOBILISANI_BRANILAC')
+ORDER BY FIELD(sifra,'LICNA_KARTA','POTVRDA_STUDIRANJA','UVJERENJE_OCJENE','PRIJAVNI_OBRAZAC',
+                     'ZIRO_RACUN','PORODICA_POGINULOG_BRANIOCA','DEMOBILISANI_BRANILAC');
+
 -- ---------------------------------------------------------------------------
 -- 4. PRIJAVE: prvo DRAFT (obavezno), potom kucne liste, pa PODNESENA.
 -- ---------------------------------------------------------------------------
