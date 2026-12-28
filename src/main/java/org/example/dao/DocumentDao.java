@@ -325,6 +325,22 @@ public final class DocumentDao {
                 row -> row.getLong(1), key).isPresent();
     }
 
+    public boolean lockPendingLatestForReview(Connection connection, long applicationId, long documentId)
+            throws SQLException {
+        return JdbcQueries.findOne(connection, """
+                SELECT d.id FROM dokumenti_prijave d
+                WHERE d.prijava_id = ? AND d.id = ? AND d.status = 'NA_CEKANJU'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM dokumenti_prijave noviji
+                      WHERE noviji.prijava_id = d.prijava_id
+                        AND noviji.zahtjev_dokumenta_id = d.zahtjev_dokumenta_id
+                        AND noviji.subjekt_kljuc = d.subjekt_kljuc
+                        AND noviji.redni_broj = d.redni_broj AND noviji.verzija > d.verzija
+                  )
+                FOR UPDATE
+                """, row -> row.getLong(1), applicationId, documentId).isPresent();
+    }
+
     public boolean review(Connection connection, long id, StatusDokumenta decision, String note, long reviewerId)
             throws SQLException {
         if (decision == null || decision == StatusDokumenta.NA_CEKANJU) {

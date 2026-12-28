@@ -328,6 +328,10 @@
             </HBox>
             <Label fx:id="previewStatusMessage" styleClass="status-message" wrapText="true"
                    maxWidth="Infinity" visible="false" managed="false"/>
+            <Button fx:id="requestSupplementButton" text="Zatraži dopunu" onAction="#onRequestSupplement"
+                    visible="false" managed="false" disable="true"/>
+            <Label fx:id="supplementFeedback" styleClass="status-message" wrapText="true"
+                   maxWidth="Infinity" visible="false" managed="false"/>
         </VBox>
 
         <!-- BODOVANJE -->
