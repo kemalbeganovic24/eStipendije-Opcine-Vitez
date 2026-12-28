@@ -25,9 +25,7 @@ public record ApplicationDraft(Student student, Application application, List<Ka
 
     /** Isti spisak za prikaz i provjeru priloga pri spremanju nacrta. */
     public Map<Slot, RequiredDocument> applicable(long categoryId, Studies studies, List<HouseholdMember> household) {
-        var submitted = application == null ? null : org.example.util.DateTimes.toLocalDate(application.getVrijemeZaprimanja());
-        var slots = submitted == null ? DraftRules.applicable(requirements, categoryId, studies, household)
-                : DraftRules.applicable(requirements, categoryId, studies, household, submitted.getYear());
+        var slots = DraftRules.applicable(requirements, categoryId, studies, household);
         for (var member : household) {
             if (member.incomes().isEmpty()) continue;
             var income = member.incomes().getFirst().type();
@@ -50,24 +48,6 @@ public record ApplicationDraft(Student student, Application application, List<Ka
         return slot.incomeType() == null ? documentTypes.get(requirement.getTipDokumentaId()) : slot.incomeType().proof();
     }
 
-    public static List<String> studyingSiblings(List<HouseholdMember> household) {
-        return household.stream().filter(m -> m.relation() == HouseholdMember.Relation.BRAT
-                        || m.relation() == HouseholdMember.Relation.SESTRA)
-                .filter(m -> m.status() == HouseholdMember.MemberStatus.STUDENT_UCENIK)
-                .map(HouseholdMember::name).toList();
-    }
-
-    public record Obligation(boolean required, boolean schoolProof, boolean incomeProof) {}
-
-    public Obligation obligation(Slot slot, RequiredDocument requirement, HouseholdMember member, List<String> siblings) {
-        var type = typeFor(slot, requirement);
-        String code = type == null ? "" : type.sifra();
-        boolean income = slot.incomeType() != null || member != null && !member.incomes().isEmpty()
-                && ("DOKAZ_PRIMANJA".equals(code) || member.incomes().getFirst().type().proof().sifra().equals(code));
-        boolean school = requirement.isUslovan() && "POTVRDA_SKOL".equals(code) && !siblings.isEmpty() && member == null;
-        return new Obligation(requirement.isObavezan() || school || income, school, income);
-    }
-
     int nextDocumentVersion(Slot slot) {
         DraftDocument previous = documents.get(slot);
         if (previous == null) {
@@ -87,11 +67,11 @@ public record ApplicationDraft(Student student, Application application, List<Ka
         }
 
         public Contact validated() {
-            return new Contact(AccountValidation.personName(parent, "Ime roditelja", 100, true),
-                    AccountValidation.textWithLetters(address, "Adresa", 255, true),
-                    AccountValidation.textWithLetters(town, "Mjesto", 120, true),
-                    AccountValidation.textWithLetters(municipality, "Općina", 120, true),
-                    AccountValidation.phone(phone, true));
+            return new Contact(AccountValidation.required(parent, "Ime roditelja", 100),
+                    AccountValidation.required(address, "Adresa", 255),
+                    AccountValidation.required(town, "Mjesto", 120),
+                    AccountValidation.required(municipality, "Općina", 120),
+                    AccountValidation.required(phone, "Telefon", 30));
         }
     }
 
@@ -100,9 +80,9 @@ public record ApplicationDraft(Student student, Application application, List<Ka
         public static final int MAX_YEAR = 6;
 
         public Studies validated() {
-            String universityName = AccountValidation.textWithLetters(university, "Univerzitet", 255, true);
-            String facultyName = AccountValidation.textWithLetters(faculty, "Fakultet", 255, true);
-            String studyProgram = AccountValidation.textWithLetters(program, "Smjer", 255, true);
+            String universityName = AccountValidation.required(university, "Univerzitet", 255);
+            String facultyName = AccountValidation.required(faculty, "Fakultet", 255);
+            String studyProgram = AccountValidation.required(program, "Smjer", 255);
             if (cycle == null) throw new IllegalArgumentException("Odaberite ciklus studija.");
             if (year == null || year < 1 || year > MAX_YEAR) {
                 throw new IllegalArgumentException("Odaberite godinu studija od 1 do " + MAX_YEAR + ".");

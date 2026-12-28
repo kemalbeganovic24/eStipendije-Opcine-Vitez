@@ -21,30 +21,8 @@ final class KonkursLabels {
             case NACRT -> "Nacrt";
             case OTVOREN -> "Otvoren";
             case ZATVOREN -> "Zatvoren";
-            case OBJAVLJEN -> "Rezultati objavljeni";
+            case OBJAVLJEN -> "Objavljen";
             case ARHIVIRAN -> "Arhiviran";
-        };
-    }
-
-    static String structureMessage(StatusKonkursa status) {
-        return switch (status) {
-            case NACRT -> "";
-            case OTVOREN, ZATVOREN -> "Osnovni podaci, kategorije, kriteriji i dokumenti zaključani su nakon otvaranja konkursa.";
-            case OBJAVLJEN -> "Rezultati su objavljeni. Podaci konkursa dostupni su samo za pregled.";
-            case ARHIVIRAN -> "Konkurs je arhiviran i dostupan samo za pregled.";
-        };
-    }
-
-    static String distributionMessage(StatusKonkursa status, boolean loaded, long pending, long activeMembers) {
-        return switch (status) {
-            case NACRT -> "Konkurs je u pripremi. Prijave se raspodjeljuju nakon zatvaranja.";
-            case OTVOREN -> "Prijave se mogu raspodijeliti tek nakon zatvaranja konkursa.";
-            case OBJAVLJEN -> "Rezultati su objavljeni. Nova raspodjela nije dozvoljena.";
-            case ARHIVIRAN -> "Konkurs je arhiviran. Nova raspodjela nije dozvoljena.";
-            case ZATVOREN -> !loaded ? "Pregled nije učitan. Osvježite podatke."
-                    : pending == 0 ? "Nema novih podnesenih prijava za raspodjelu."
-                    : activeMembers == 0 ? "Imenujte najmanje jednog aktivnog člana komisije."
-                    : "Nedodijeljene podnesene prijave rasporedit će se ravnomjerno aktivnim članovima komisije.";
         };
     }
 

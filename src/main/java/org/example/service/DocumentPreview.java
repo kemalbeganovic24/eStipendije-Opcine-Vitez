@@ -21,10 +21,6 @@ public final class DocumentPreview {
 
     public record Raster(int width, int height, int[] pixels) {}
 
-    public static DocumentPreview forReport(byte[] pdf) {
-        return new DocumentPreview(pdf, PdfValidation.MIME_TYPE);
-    }
-
     DocumentPreview(byte[] content, String mime) {
         this.content = content.clone();
         this.mime = mime;

@@ -37,7 +37,7 @@ final class KonkursValidation {
         if (in == null) {
             throw new IllegalArgumentException("Podaci konkursa su obavezni.");
         }
-        String name = AccountValidation.textWithLetters(in.naziv(), "Naziv konkursa", 255, true);
+        String name = AccountValidation.required(in.naziv(), "Naziv konkursa", 255);
         String year = academicYear(in.akademskaGodina());
         String description = AccountValidation.optional(in.opis(), "Opis", 5000);
         BigDecimal budget = decimal(in.budzet(), "Ukupni budžet", new BigDecimal("0.01"), MAX_MONEY, 2);
@@ -93,7 +93,7 @@ final class KonkursValidation {
         if (in == null) {
             throw new IllegalArgumentException("Podaci kategorije su obavezni.");
         }
-        String name = AccountValidation.textWithLetters(in.naziv(), "Naziv kategorije", 150, true);
+        String name = AccountValidation.required(in.naziv(), "Naziv kategorije", 150);
         String description = AccountValidation.optional(in.opis(), "Opis", 2000);
         long quota = in.parsedQuota();
         BigDecimal minAverage = null;
@@ -111,7 +111,7 @@ final class KonkursValidation {
         if (in == null) {
             throw new IllegalArgumentException("Podaci kriterija su obavezni.");
         }
-        String name = AccountValidation.textWithLetters(in.naziv(), "Naziv kriterija", 150, true);
+        String name = AccountValidation.required(in.naziv(), "Naziv kriterija", 150);
         String description = AccountValidation.optional(in.opis(), "Opis", 2000);
         TipKriterija type = in.tip();
         if (type == null) {
@@ -210,10 +210,12 @@ final class KonkursValidation {
             throw new IllegalArgumentException("Popunite polje „" + label + "”.");
         }
         String normalized = text.strip().replace(',', '.');
-        if (!normalized.matches("-?[0-9]+(?:\\.[0-9]+)?")) {
-            throw new IllegalArgumentException("Polje „" + label + "” mora biti broj, npr. 10 ili 10,5.");
+        BigDecimal value;
+        try {
+            value = new BigDecimal(normalized);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Polje „" + label + "” mora biti broj.");
         }
-        BigDecimal value = new BigDecimal(normalized);
         if (value.stripTrailingZeros().scale() > maxScale) {
             throw new IllegalArgumentException("Polje „" + label + "” smije imati najviše " + maxScale
                     + (maxScale == 1 ? " decimalu." : " decimale."));

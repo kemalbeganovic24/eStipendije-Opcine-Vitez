@@ -3,7 +3,6 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.scene.shape.SVGPath?>
 
 <ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.example.controller.CompetitionsController" fitToWidth="true" hbarPolicy="NEVER">
@@ -56,14 +55,10 @@
             <Label fx:id="detailSummary" wrapText="true"/>
             <Label fx:id="readiness" styleClass="status-message" wrapText="true" maxWidth="Infinity"
                    visible="false" managed="false"/>
-            <TabPane fx:id="competitionTabs" styleClass="competition-tabs" tabClosingPolicy="UNAVAILABLE"
-                     tabMinWidth="${competitionTabs.width / 4 - 34}" minHeight="320">
+            <TabPane tabClosingPolicy="UNAVAILABLE" minHeight="300">
                 <Tab text="Kategorije">
-                    <graphic>
-                        <SVGPath styleClass="tab-icon" content="M1 1h6v6H1z M11 1h6v6h-6z M1 11h6v6H1z M11 11h6v6h-6z"/>
-                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="16"/></padding>
+                        <padding><Insets top="10"/></padding>
                         <FlowPane hgap="7" vgap="7">
                             <Button fx:id="addTemplatesButton" text="Dodaj iz obrasca" styleClass="primary"
                                     onAction="#onAddTemplates"/>
@@ -80,11 +75,8 @@
                     </VBox>
                 </Tab>
                 <Tab text="Kriteriji bodovanja">
-                    <graphic>
-                        <SVGPath styleClass="tab-icon" content="M1 3l2 2 3-4 M9 3h8 M1 9l2 2 3-4 M9 9h8 M1 15l2 2 3-4 M9 15h8"/>
-                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="16"/></padding>
+                        <padding><Insets top="10"/></padding>
                         <HBox spacing="7">
                             <Button fx:id="addCriterionButton" text="Dodaj" onAction="#onAddCriterion"/>
                             <Button fx:id="editCriterionButton" text="Izmijeni" onAction="#onEditCriterion"/>
@@ -96,11 +88,8 @@
                     </VBox>
                 </Tab>
                 <Tab text="Dokumenti">
-                    <graphic>
-                        <SVGPath styleClass="tab-icon" content="M3 1h8l5 5v11H3z M11 1v5h5 M6 9h7 M6 13h5"/>
-                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="16"/></padding>
+                        <padding><Insets top="10"/></padding>
                         <FlowPane hgap="7" vgap="7">
                             <Button fx:id="documentTemplateButton" text="Dodaj iz obrasca" styleClass="primary"
                                     onAction="#onDocumentTemplate"/>
@@ -117,54 +106,15 @@
                     </VBox>
                 </Tab>
                 <Tab text="Komisija">
-                    <graphic>
-                        <SVGPath styleClass="tab-icon" content="M10 5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M1 17v-1a5.5 5 0 0 1 11 0v1 M13 2a3.5 3.5 0 0 1 0 6.5 M14 11q4 1 4 6"/>
-                    </graphic>
                     <VBox spacing="8">
-                        <padding><Insets top="16"/></padding>
+                        <padding><Insets top="10"/></padding>
                         <HBox spacing="7" alignment="CENTER_LEFT">
                             <ComboBox fx:id="memberChoice" prefWidth="280" promptText="Odaberite člana komisije"/>
                             <Button fx:id="appointButton" text="Imenuj" onAction="#onAppoint"/>
                             <Button fx:id="removeMemberButton" text="Ukloni" styleClass="danger"
                                     onAction="#onRemoveMember"/>
                         </HBox>
-                        <Label fx:id="committeeHint" styleClass="secondary" wrapText="true" maxWidth="Infinity"/>
-                        <TableView fx:id="committeeTable" prefHeight="200"/>
-                        <Separator/>
-                        <HBox spacing="10" alignment="CENTER_LEFT">
-                            <Label text="Pregled raspodjele" styleClass="section-title"/>
-                            <Region HBox.hgrow="ALWAYS"/>
-                            <Button text="Osvježi pregled" onAction="#onRefreshDistribution" styleClass="quiet"/>
-                        </HBox>
-                        <HBox spacing="8">
-                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
-                                <Label text="Zaprimljene" styleClass="secondary" wrapText="true"/>
-                                <Label fx:id="submittedCount" text="—" styleClass="title"/>
-                            </VBox>
-                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
-                                <Label text="Dodijeljene" styleClass="secondary" wrapText="true"/>
-                                <Label fx:id="assignedCount" text="—" styleClass="title"/>
-                            </VBox>
-                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
-                                <Label text="Nedodijeljene" styleClass="secondary" wrapText="true"/>
-                                <Label fx:id="unassignedCount" text="—" styleClass="title"/>
-                            </VBox>
-                            <VBox styleClass="details" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="125" minWidth="0" spacing="4">
-                                <Label text="Za raspodjelu" styleClass="secondary" wrapText="true"/>
-                                <Label fx:id="pendingCount" text="—" styleClass="title"/>
-                            </VBox>
-                        </HBox>
-                        <Label fx:id="distributionStatus" wrapText="true" maxWidth="Infinity" styleClass="status-message"/>
-                        <Label fx:id="distributionExceptions" wrapText="true" maxWidth="Infinity" styleClass="status-message"
-                               visible="false" managed="false"/>
-                        <HBox spacing="8" alignment="CENTER_LEFT">
-                            <Button fx:id="distributeButton" text="Raspodijeli prijave"
-                                    onAction="#onDistribute" styleClass="primary"/>
-                            <ProgressIndicator fx:id="distributionProgress" prefWidth="24" prefHeight="24"
-                                               visible="false" managed="false"/>
-                        </HBox>
-                        <Label fx:id="distributionFeedback" wrapText="true" maxWidth="Infinity" styleClass="status-message"
-                               visible="false" managed="false"/>
+                        <TableView fx:id="committeeTable" prefHeight="230"/>
                     </VBox>
                 </Tab>
             </TabPane>

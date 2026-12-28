@@ -11,8 +11,6 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TitledPane;
-import javafx.stage.FileChooser;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -24,8 +22,6 @@ import org.example.model.Kategorija;
 import org.example.model.Konkurs;
 import org.example.model.Role;
 import org.example.model.SessionUser;
-import org.example.model.StatusPrijave;
-import org.example.model.SupplementRequest;
 import org.example.service.ApplicationDraft;
 import org.example.service.ApplicationDraft.Changes;
 import org.example.service.ApplicationDraft.Contact;
@@ -47,9 +43,6 @@ public class ApplicationController {
     @FXML private VBox screen;
     @FXML private GridPane steps;
     @FXML private Label draftLabel;
-    @FXML private TitledPane supplementPane;
-    @FXML private VBox supplementRequests;
-    @FXML private Label supplementStatus;
     @FXML private Button retry;
     @FXML private ScrollPane scroll;
     @FXML private VBox personal;
@@ -153,83 +146,11 @@ public class ApplicationController {
         return alert.showAndWait().orElse(null) == change;
     }
 
-    private record StudentOverview(List<Konkurs> available, List<SupplementRequest> requests) {}
-
-    @FXML
-    private void onRefreshSupplements() {
-        AccountTask.run(screen, supplementStatus, () -> service.supplementRequests(actor), this::showSupplementRequests);
-    }
-
-    private void showSupplementRequests(List<SupplementRequest> requests) {
-        supplementRequests.getChildren().clear();
-        supplementPane.setText("Zahtjevi za dopunu (" + requests.size() + ")");
-        if (requests.isEmpty()) {
-            supplementPane.setExpanded(false);
-            supplementRequests.getChildren().add(supplementLabel("Nema neriješenih zahtjeva za dopunu.", "secondary"));
-            return;
-        }
-        supplementPane.setExpanded(true);
-        for (SupplementRequest request : requests) {
-            boolean expired = request.deadline() == null || DateTimes.nowUtc().isAfter(request.deadline());
-            Label title = supplementLabel(request.competition() + " · " + request.protocol(), "title");
-            Label file = supplementLabel(request.documentType() + " — " + request.fileName()
-                    + " (verzija " + request.version() + ")", "field-label");
-            Label state = supplementLabel("Status: Dopuna tražena", "badge");
-            Label reason = supplementLabel("Razlog: " + request.reason(), "secondary");
-            Label deadlineLabel = supplementLabel(request.deadline() == null ? "Rok dopune nije definisan."
-                    : "Rok dopune: " + DateTimes.formatDateTime(request.deadline())
-                    + (expired ? " (istekao)" : ""), expired ? "error" : "secondary");
-            Button replace = new Button("Dostavi zamjenski PDF");
-            replace.getStyleClass().add("primary");
-            replace.setDisable(expired || request.version() >= 65535);
-            replace.setOnAction(event -> onReplaceSupplement(request));
-            VBox card = new VBox(7, title, state, file, reason, deadlineLabel, replace);
-            card.getStyleClass().add("card");
-            supplementRequests.getChildren().add(card);
-        }
-    }
-
-    private static Label supplementLabel(String text, String style) {
-        Label label = new Label(text);
-        label.getStyleClass().add(style);
-        label.setWrapText(true);
-        label.setMaxWidth(Double.MAX_VALUE);
-        return label;
-    }
-
-    private void onReplaceSupplement(SupplementRequest request) {
-        FileChooser chooser = new FileChooser();
-        chooser.setTitle("Odaberite zamjenski PDF");
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF dokumenti", "*.pdf", "*.PDF"));
-        var selected = chooser.showOpenDialog(screen.getScene().getWindow());
-        if (selected == null) return;
-        ButtonType confirm = new ButtonType("Dostavi", ButtonBar.ButtonData.OK_DONE);
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
-                "Dostaviti „" + selected.getName() + "” kao novu verziju? Prethodna verzija i napomena ostaju u historiji.",
-                confirm, ButtonType.CANCEL);
-        alert.initOwner(screen.getScene().getWindow());
-        alert.setTitle("Dostavljanje dopune");
-        alert.setHeaderText(request.documentType());
-        ThemeManager.apply(alert.getDialogPane());
-        if (alert.showAndWait().orElse(null) != confirm) return;
-        AccountTask.run(screen, supplementStatus,
-                () -> service.replaceSupplement(actor, request.documentId(), selected.toPath()), result -> {
-                    showSupplementRequests(result.remaining());
-                    supplementPane.setExpanded(true);
-                    AccountTask.success(supplementStatus, result.status() == StatusPrijave.U_PROVJERI
-                            ? "Sve dopune ove prijave su dostavljene. Prijava je ponovo u provjeri."
-                            : "Zamjenski PDF je dostavljen. Za ovu prijavu još postoje zahtjevi za dopunu.");
-                });
-    }
-
     @FXML
     private void onLoad() {
         competition.setValue(null);
         competition.getItems().clear();
-        AccountTask.run(screen, status, () -> new StudentOverview(service.available(actor),
-                service.supplementRequests(actor)), overview -> {
-            showSupplementRequests(overview.requests());
-            List<Konkurs> available = overview.available();
+        AccountTask.run(screen, status, () -> service.available(actor), available -> {
             for (Konkurs k : available) {
                 String title = k.getNaziv().contains(k.getAkademskaGodina()) ? k.getNaziv()
                         : k.getNaziv() + " · " + k.getAkademskaGodina();

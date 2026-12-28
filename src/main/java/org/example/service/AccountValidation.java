@@ -27,49 +27,19 @@ final class AccountValidation {
         return normalized;
     }
 
-    static String textWithLetters(String value, String label, int limit, boolean required) {
-        String text = required ? required(value, label, limit) : optional(value, label, limit);
-        if (text != null && text.codePoints().noneMatch(Character::isLetter)) {
-            throw new IllegalArgumentException("Polje „" + label + "” mora sadržavati barem jedno slovo.");
-        }
-        return text;
-    }
-
-    static String personName(String value, String label, int limit, boolean required) {
-        String name = required ? required(value, label, limit) : optional(value, label, limit);
-        String part = "\\p{L}[\\p{L}\\p{M}]*+";
-        if (name != null && !name.matches(part + "(?:(?:\\.? +|[’'.-])" + part + ")*\\.?")) {
-            throw new IllegalArgumentException("U polju „" + label + "” koristite slova, razmak, crticu, "
-                    + "tačku ili apostrof, npr. Ana-Maria.");
-        }
-        return name;
-    }
-
-    static String phone(String value, boolean required) {
-        String phone = required ? required(value, "Telefon", 30) : optional(value, "Telefon", 30);
-        if (phone != null && (!phone.matches("\\+?(?:[0-9]++|\\([0-9]+\\))(?:[ /.-]?(?:[0-9]++|\\([0-9]+\\)))*")
-                || !phone.replaceAll("[^0-9]", "").matches("[0-9]{7,15}"))) {
-            throw new IllegalArgumentException("Telefon mora imati od 7 do 15 cifara, npr. 061 123 456 ili +387 61 123 456.");
-        }
-        return phone;
-    }
-
     static String username(String value) {
         String normalized = required(value, "Korisničko ime", 100);
-        if (!normalized.matches("[\\p{L}\\p{M}0-9._-]{3,}") || normalized.codePoints().noneMatch(Character::isLetterOrDigit)) {
+        if (!normalized.matches("[\\p{L}\\p{M}0-9._-]{3,}")) {
             throw new IllegalArgumentException("Korisničko ime mora imati najmanje 3 znaka. "
-                    + "Unesite barem jedno slovo ili cifru. Dozvoljene su i tačka, crtica i donja crta.");
+                    + "Dozvoljeni su slova, cifre, tačka, crtica i donja crta.");
         }
         return normalized;
     }
 
     static String email(String value) {
         String normalized = required(value, "E-mail", 254);
-        String atom = "[\\p{L}\\p{M}0-9!#$%&'*+/=?^_{}|~\\x60-]++";
-        String domain = "[\\p{L}0-9](?:[\\p{L}0-9-]{0,61}[\\p{L}0-9])?";
-        if (normalized.indexOf('@') > 64 || !normalized.matches(atom + "(?:\\." + atom + ")*@"
-                + domain + "(?:\\." + domain + ")*\\.[\\p{L}]{2,63}")) {
-            throw new IllegalArgumentException("Unesite ispravnu e-mail adresu, npr. ime.prezime@example.ba.");
+        if (!normalized.matches("[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+")) {
+            throw new IllegalArgumentException("Unesite ispravnu e-mail adresu.");
         }
         return normalized;
     }

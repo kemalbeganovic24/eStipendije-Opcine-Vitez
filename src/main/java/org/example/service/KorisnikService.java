@@ -53,8 +53,8 @@ public class KorisnikService {
         if (role != Role.ADMIN && role != Role.KOMISIJA) {
             throw new IllegalArgumentException("Odaberite ulogu administratora ili člana komisije.");
         }
-        String name = AccountValidation.personName(firstName, "Ime", 100, true);
-        String surname = AccountValidation.personName(lastName, "Prezime", 100, true);
+        String name = AccountValidation.required(firstName, "Ime", 100);
+        String surname = AccountValidation.required(lastName, "Prezime", 100);
         String login = AccountValidation.username(username);
         String address = AccountValidation.email(email);
         AccountValidation.password(password);

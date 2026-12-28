@@ -2,7 +2,6 @@ package org.example.dao;
 
 import org.example.model.AkcijaAuditLog;
 import org.example.model.AuditLog;
-import org.example.model.Assignment;
 import org.example.util.DatabaseConnection;
 import org.example.util.ConnectionProvider;
 import java.sql.Connection;
@@ -55,31 +54,6 @@ public class AuditDao {
             }
             ps.setString(5, description);
             ps.executeUpdate();
-        }
-    }
-
-    /** Audit novih dodjela u istoj transakciji, bez dohvata generisanih ključeva po redu. */
-    public void logDistributedAssignments(Connection connection, List<Assignment> assignments) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("""
-                INSERT INTO audit_log (korisnik_id, akcija, entitet, entitet_id, opis)
-                SELECT dodijelio_korisnik_id, 'INSERT', 'dodjele_prijava', id, ?
-                FROM dodjele_prijava WHERE prijava_id = ? AND komisija_korisnik_id = ?
-                  AND dodijelio_korisnik_id = ?
-                """)) {
-            int pending = 0;
-            for (Assignment assignment : assignments) {
-                statement.setString(1, "Automatska raspodjela: prijava " + assignment.getPrijavaId()
-                        + ", član komisije " + assignment.getKomisijaKorisnikId());
-                statement.setLong(2, assignment.getPrijavaId());
-                statement.setLong(3, assignment.getKomisijaKorisnikId());
-                statement.setLong(4, assignment.getDodijelioKorisnikId());
-                statement.addBatch();
-                if (++pending == 500) {
-                    JdbcQueries.executeBatchExactly(statement, pending);
-                    pending = 0;
-                }
-            }
-            if (pending > 0) JdbcQueries.executeBatchExactly(statement, pending);
         }
     }
 

@@ -1,9 +1,6 @@
 package org.example.service;
 
 import org.example.dao.ApplicationDao;
-import org.example.dao.AssignmentDao;
-import org.example.dao.CompetitionDao;
-import org.example.dao.CommitteeWorkDao;
 import org.example.dao.AuditDao;
 import org.example.dao.CriterionDao;
 import org.example.dao.FactDao;
@@ -16,7 +13,6 @@ import org.example.model.Role;
 import org.example.model.ScoreItem;
 import org.example.model.SessionUser;
 import org.example.model.StatusPrijave;
-import org.example.model.Assignment;
 import org.example.service.ScoreCalculator.Input;
 import org.example.util.ConnectionProvider;
 import org.example.util.DatabaseConnection;
@@ -32,14 +28,7 @@ public class ScoringService {
     public record Line(String criterion, BigDecimal max, BigDecimal automatic, BigDecimal finalPoints,
                        boolean manual) {}
 
-    public record ScoreView(List<Line> lines, boolean canCalculate) {
-        public ScoreView { lines = List.copyOf(lines); }
-    }
-
     private final ApplicationDao applications = new ApplicationDao();
-    private final CompetitionDao competitions = new CompetitionDao();
-    private final AssignmentDao assignments = new AssignmentDao();
-    private final CommitteeWorkDao committeeWork = new CommitteeWorkDao();
     private final CriterionDao criteria = new CriterionDao();
     private final ScaleDao scales = new ScaleDao();
     private final ScoreDao scores = new ScoreDao();
@@ -61,28 +50,9 @@ public class ScoringService {
         if (actor.role() != Role.ADMIN && actor.role() != Role.KOMISIJA) {
             throw Authorization.accessDenied();
         }
-        if (applicationId <= 0) throw new IllegalArgumentException("Neispravan ID prijave.");
         return AccountTransaction.runAuthorized(actor, c -> {
-            // Lock the competition before the reviewer's account / assignment (same order as distribution).
-            if (actor.role() == Role.KOMISIJA) {
-                var reference = applications.findById(c, applicationId).orElseThrow(Authorization::accessDenied);
-                var competition = competitions.findByIdForUpdate(c, reference.getKonkursId())
-                        .orElseThrow(Authorization::accessDenied);
-                ApplicationReviewAccess.requireActive(c, actor);
-                if (!committeeWork.lockScoringAssignment(c, applicationId, actor.id())) {
-                    throw Authorization.accessDenied();
-                }
-                if (!CommitteeWorkPolicy.canWrite(competition.getStatus())) {
-                    throw new IllegalArgumentException("Bodovanje je dostupno samo kada je konkurs zatvoren.");
-                }
-            } else {
-                ApplicationReviewAccess.requireActive(c, actor);
-            }
-            Application app = applications.findByIdForUpdate(c, applicationId)
+            Application app = applications.findById(c, applicationId)
                     .orElseThrow(() -> new IllegalArgumentException("Prijava ne postoji."));
-            if (actor.role() == Role.KOMISIJA && app.getStatus() == StatusPrijave.KONACNA) {
-                throw new IllegalArgumentException("Konačna prijava više se ne može bodovati.");
-            }
             if (app.getStatus() == StatusPrijave.DRAFT || app.getStatus() == StatusPrijave.POVUCENA) {
                 throw new IllegalArgumentException("Bodovanje je moguće samo za podnesenu prijavu.");
             }
@@ -108,22 +78,11 @@ public class ScoringService {
     }
 
     public List<Line> lines(SessionUser actor, long applicationId) throws SQLException {
-        return view(actor, applicationId).lines();
-    }
-
-    /** Same guarded snapshot drives the read-only UI and the calculation button. */
-    public ScoreView view(SessionUser actor, long applicationId) throws SQLException {
-        ApplicationReviewAccess.requireRole(actor);
+        Authorization.requireCurrentSession(actor);
+        if (actor.role() != Role.ADMIN && actor.role() != Role.KOMISIJA) {
+            throw Authorization.accessDenied();
+        }
         return AccountTransaction.runAuthorized(actor, c -> {
-            ApplicationReviewAccess.requireApplication(c, actor, applicationId);
-            var app = applications.findById(c, applicationId).orElseThrow(Authorization::accessDenied);
-            boolean allowed = app.getStatus() != StatusPrijave.DRAFT && app.getStatus() != StatusPrijave.POVUCENA;
-            if (actor.role() == Role.KOMISIJA) {
-                var competition = competitions.findById(c, app.getKonkursId()).orElseThrow(Authorization::accessDenied);
-                var assignment = assignments.findByApplicationId(c, applicationId)
-                        .map(Assignment::getStatus).orElse(null);
-                allowed = CommitteeWorkPolicy.canScore(competition.getStatus(), assignment, app.getStatus());
-            }
             var result = new java.util.ArrayList<Line>();
             for (ScoreItem item : scores.findByApplicationId(c, applicationId)) {
                 var criterion = criteria.findById(c, item.getKriterijId()).orElse(null);
@@ -131,7 +90,7 @@ public class ScoringService {
                         criterion == null ? null : criterion.getMaxBodova(), item.getAutomatskiBodovi(),
                         item.getKonacniBodovi(), item.isJeRucnoKorigovano()));
             }
-            return new ScoreView(result, allowed);
+            return result;
         }, connections);
     }
 

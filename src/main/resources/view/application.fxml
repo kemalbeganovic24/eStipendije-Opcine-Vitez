@@ -27,18 +27,6 @@
     <ScrollPane fx:id="scroll" fitToWidth="true" hbarPolicy="NEVER" minHeight="0" VBox.vgrow="ALWAYS">
         <VBox spacing="12">
             <padding><Insets right="6" bottom="4"/></padding>
-            <TitledPane fx:id="supplementPane" text="Zahtjevi za dopunu" expanded="false">
-                <content>
-                    <VBox spacing="8">
-                        <HBox alignment="CENTER_RIGHT">
-                            <Button text="Osvježi dopune" onAction="#onRefreshSupplements" styleClass="quiet"/>
-                        </HBox>
-                        <VBox fx:id="supplementRequests" spacing="8"/>
-                        <Label fx:id="supplementStatus" styleClass="status-message" wrapText="true"
-                               maxWidth="Infinity" visible="false" managed="false"/>
-                    </VBox>
-                </content>
-            </TitledPane>
             <VBox fx:id="personal" spacing="12">
                 <VBox styleClass="card" spacing="9">
                     <VBox spacing="4">

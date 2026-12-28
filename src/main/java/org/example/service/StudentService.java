@@ -35,8 +35,8 @@ public class StudentService {
 
     public void register(String firstName, String lastName, String username, String email, String password,
                          Student input) throws SQLException {
-        String name = AccountValidation.personName(firstName, "Ime", 100, true);
-        String surname = AccountValidation.personName(lastName, "Prezime", 100, true);
+        String name = AccountValidation.required(firstName, "Ime", 100);
+        String surname = AccountValidation.required(lastName, "Prezime", 100);
         String login = AccountValidation.username(username);
         String address = AccountValidation.email(email);
         AccountValidation.password(password);
@@ -119,14 +119,14 @@ public class StudentService {
 
     private Student validateDetails(Student input, Student current) {
         Student result = new Student();
-        result.setImeRoditelja(AccountValidation.personName(input.getImeRoditelja(), "Ime roditelja", 100, false));
-        result.setAdresa(AccountValidation.textWithLetters(input.getAdresa(), "Adresa", 255, true));
-        result.setMjesto(AccountValidation.textWithLetters(input.getMjesto(), "Mjesto", 120, true));
-        result.setOpcina(AccountValidation.textWithLetters(input.getOpcina(), "Općina", 120, true));
-        result.setTelefon(AccountValidation.phone(input.getTelefon(), false));
-        result.setNazivFakulteta(AccountValidation.textWithLetters(input.getNazivFakulteta(), "Fakultet", 255, false));
-        result.setNazivUniverziteta(AccountValidation.textWithLetters(input.getNazivUniverziteta(), "Univerzitet", 255, false));
-        result.setSmjer(AccountValidation.textWithLetters(input.getSmjer(), "Smjer", 255, false));
+        result.setImeRoditelja(AccountValidation.optional(input.getImeRoditelja(), "Ime roditelja", 100));
+        result.setAdresa(AccountValidation.required(input.getAdresa(), "Adresa", 255));
+        result.setMjesto(AccountValidation.required(input.getMjesto(), "Mjesto", 120));
+        result.setOpcina(AccountValidation.required(input.getOpcina(), "Općina", 120));
+        result.setTelefon(AccountValidation.optional(input.getTelefon(), "Telefon", 30));
+        result.setNazivFakulteta(AccountValidation.optional(input.getNazivFakulteta(), "Fakultet", 255));
+        result.setNazivUniverziteta(AccountValidation.optional(input.getNazivUniverziteta(), "Univerzitet", 255));
+        result.setSmjer(AccountValidation.optional(input.getSmjer(), "Smjer", 255));
         result.setCiklusStudija(input.getCiklusStudija());
         Integer year = input.getGodinaStudija();
         if (year != null && (year < 1 || year > 8)) {
@@ -144,7 +144,7 @@ public class StudentService {
             account = StudentValidation.bankAccount(account, result.getVrstaRacuna());
         }
         result.setBrojRacuna(account);
-        result.setNazivBanke(AccountValidation.textWithLetters(input.getNazivBanke(), "Naziv banke", 150, false));
+        result.setNazivBanke(AccountValidation.optional(input.getNazivBanke(), "Naziv banke", 150));
         return result;
     }
 }

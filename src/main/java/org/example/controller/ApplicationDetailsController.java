@@ -1,9 +1,6 @@
 
 package org.example.controller;
 
-import javafx.beans.binding.Bindings;
-import javafx.beans.property.BooleanProperty;
-import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -12,23 +9,15 @@ import javafx.scene.control.*;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.VBox;
-import javafx.scene.layout.HBox;
 
 import org.example.model.*;
 import org.example.service.ApplicationDetailsService;
-import org.example.service.ApplicationReportPdf;
 import org.example.service.DocumentPreviewService;
-import org.example.service.DocumentReviewService;
 import org.example.service.ScoringService;
 import org.example.service.DocumentPreview;
 import org.example.service.PdfValidation;
-import org.example.service.SupplementRequestService;
-import org.example.service.CommitteeWorkPolicy;
-import org.example.util.DateTimes;
-import org.example.util.ThemeManager;
 import org.example.util.Session;
 
-import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -39,7 +28,6 @@ public class ApplicationDetailsController {
     @FXML private Label protocolLabel;
     @FXML private Label statusBadge;
     @FXML private Label statusMessage;
-    @FXML private Button reportButton;
 
     @FXML private Label applicationIdLabel;
     @FXML private Label submissionDateLabel;
@@ -76,21 +64,10 @@ public class ApplicationDetailsController {
     @FXML private TableColumn<DocumentPreviewEntry, Integer> documentVersionColumn;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentDateColumn;
     @FXML private Button previewButton;
-    @FXML private HBox reviewActions;
-    @FXML private Button approveDocumentButton;
-    @FXML private Button rejectDocumentButton;
-    @FXML private Label reviewHint;
-    @FXML private Label selectedReviewInfo;
-    @FXML private Label reviewStatusMessage;
     @FXML private Label previewStatusMessage;
     @FXML private ProgressIndicator previewProgress;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentStatusColumn;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentNoteColumn;
-
-    @FXML private Button requestSupplementButton;
-    @FXML private Label supplementFeedback;
-    private final SupplementRequestService supplementService = new SupplementRequestService();
-    private boolean supplementAllowed;
 
     @FXML private Label scoreTotalLabel;
     @FXML private Label scoreStatusMessage;
@@ -110,8 +87,6 @@ public class ApplicationDetailsController {
             DateTimeFormatter.ofPattern("dd.MM.yyyy. HH:mm");
 
     private final DocumentPreviewService previewService = new DocumentPreviewService();
-    private final DocumentReviewService reviewService = new DocumentReviewService();
-    private final BooleanProperty canReviewDocuments = new SimpleBooleanProperty(false);
 
     private record OpenedPreview(DocumentPreview preview, DocumentPreview.Raster firstPage) {}
 
@@ -130,22 +105,6 @@ public class ApplicationDetailsController {
         }
 
         configureTables();
-        requestSupplementButton.setVisible(actor.role() == Role.KOMISIJA);
-        requestSupplementButton.setManaged(requestSupplementButton.isVisible());
-        requestSupplementButton.setDisable(true);
-        documentsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) ->
-                updateSupplementButton());
-
-        setReviewActionsAvailable(false);
-        var selected = documentsTable.getSelectionModel().selectedItemProperty();
-        var decisionDisabled = Bindings.createBooleanBinding(
-                () -> !canReviewDocuments.get() || !isPendingLatest(selected.get()),
-                canReviewDocuments, selected);
-        approveDocumentButton.disableProperty().bind(decisionDisabled);
-        rejectDocumentButton.disableProperty().bind(decisionDisabled);
-        selected.addListener((obs, old, entry) -> updateReviewInfo());
-        canReviewDocuments.addListener((obs, old, allowed) -> updateReviewInfo());
-        updateReviewInfo();
         previewProgress.visibleProperty().bind(
                 previewStatusMessage.textProperty().isEqualTo("Molimo sačekajte…"));
         previewProgress.managedProperty().bind(previewProgress.visibleProperty());
@@ -215,24 +174,7 @@ public class ApplicationDetailsController {
         documentSizeColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(PdfValidation.sizeLabel(data.getValue().sizeBytes())));
         documentVersionColumn.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue().version()));
         documentDateColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(formatDate(data.getValue().uploadedAt())));
-        documentStatusColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(reviewStatusLabel(data.getValue().status())));
-        documentStatusColumn.setCellFactory(column -> new TableCell<>() {
-            @Override protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(null);
-                setGraphic(null);
-                if (empty || item == null) return;
-                Label badge = new Label(item);
-                badge.getStyleClass().add("badge");
-                if ("Odobren".equals(item)) badge.getStyleClass().add("active");
-                else if ("Odbijen".equals(item)) {
-                    badge.setStyle("-fx-background-color: -c-danger-bg; -fx-text-fill: -c-danger;");
-                } else if ("Dopuna tražena".equals(item)) {
-                    badge.setStyle("-fx-background-color: -c-subtle; -fx-text-fill: -c-text;");
-                }
-                setGraphic(badge);
-            }
-        });
+        documentStatusColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().status())));
         documentNoteColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(value(data.getValue().note())));
         previewButton.disableProperty().bind(documentsTable.getSelectionModel().selectedItemProperty().isNull());
         scoreCriterionColumn.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().criterion()));
@@ -279,157 +221,16 @@ public class ApplicationDetailsController {
         });
     }
 
-    private void setReviewActionsAvailable(boolean available) {
-        reviewActions.setVisible(available);
-        reviewActions.setManaged(available);
-    }
-
-    private void updateSupplementButton() {
-        var selected = documentsTable.getSelectionModel().getSelectedItem();
-        requestSupplementButton.setDisable(!supplementAllowed || !isPendingLatest(selected));
-    }
-
-    @FXML
-    private void onRequestSupplement() {
-        var selected = documentsTable.getSelectionModel().getSelectedItem();
-        if (applicationId == null || !isPendingLatest(selected) || requestSupplementButton.isDisabled()
-                || screen.getScene() == null) return;
-        SessionUser actor = Session.getCurrentUser();
-        long id = applicationId;
-        Dialog<String> dialog = new Dialog<>();
-        dialog.initOwner(screen.getScene().getWindow());
-        dialog.setTitle("Zahtjev za dopunu dokumentacije");
-        dialog.setHeaderText(selected.type() + " · verzija " + selected.version());
-        TextArea reason = new TextArea();
-        reason.setPromptText("Opišite šta student treba ispraviti ili dostaviti.");
-        reason.setWrapText(true);
-        reason.setPrefRowCount(4);
-        Label count = new Label();
-        count.textProperty().bind(Bindings.createStringBinding(() ->
-                reason.getText().strip().length() + " / " + SupplementRequestService.MAX_REASON_LENGTH,
-                reason.textProperty()));
-        dialog.getDialogPane().setContent(new VBox(8, new Label("Razlog dopune (obavezan)"), reason, count));
-        ButtonType send = new ButtonType("Zatraži dopunu", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().setAll(send, ButtonType.CANCEL);
-        dialog.getDialogPane().lookupButton(send).disableProperty().bind(Bindings.createBooleanBinding(
-                () -> reason.getText().isBlank() || reason.getText().strip().length() > SupplementRequestService.MAX_REASON_LENGTH,
-                reason.textProperty()));
-        dialog.setResultConverter(button -> button == send ? reason.getText().strip() : null);
-        ThemeManager.apply(dialog.getDialogPane());
-        dialog.showAndWait().ifPresent(note -> {
-            if (screen.getScene() == null || !Session.isCurrent(actor)) return;
-            AccountTask.run(screen, supplementFeedback, () -> {
-                supplementService.request(actor, id, selected.id(), note);
-                return null;
-            }, ignored -> {
-                if (screen.getScene() != null && Session.isCurrent(actor)) {
-                    requestSupplementButton.setDisable(true);
-                    AccountTask.success(supplementFeedback, "Zahtjev je poslan studentu. Prijava čeka dopunu.");
-                    loadDetails();
-                }
-            });
-        });
-    }
-
-    private static boolean isPendingLatest(DocumentPreviewEntry entry) {
-        return entry != null && entry.id() > 0 && entry.latest() && entry.status() == StatusDokumenta.NA_CEKANJU;
-    }
-
-    private static String reviewStatusLabel(StatusDokumenta status) {
-        if (status == null) return "Nije navedeno";
-        return switch (status) {
-            case NA_CEKANJU -> "Na čekanju";
-            case ODOBREN -> "Odobren";
-            case ODBIJEN -> "Odbijen";
-            case DOPUNA_TRAZENA -> "Dopuna tražena";
-        };
-    }
-
-    private void updateReviewInfo() {
-        DocumentPreviewEntry entry = documentsTable.getSelectionModel().getSelectedItem();
-        selectedReviewInfo.setVisible(entry != null);
-        selectedReviewInfo.setManaged(entry != null);
-        if (entry == null) {
-            selectedReviewInfo.setText("");
-            reviewHint.setText("Odaberite dokument za provjeru.");
-        } else {
-            String details = reviewStatusLabel(entry.status()) + " · "
-                    + (entry.id() < 0 ? "Prilog iz nacrta (samo pregled)"
-                            : entry.latest() ? "Zadnja verzija" : "Prethodna verzija");
-            if (entry.reviewedAt() != null) details += " · Pregledano " + formatDate(entry.reviewedAt());
-            if (entry.reviewedBy() != null) details += " · ID člana komisije: " + entry.reviewedBy();
-            if (entry.note() != null && !entry.note().isBlank()) details += "\nNapomena: " + entry.note();
-            selectedReviewInfo.setText(details);
-            if (entry.id() < 0) {
-                reviewHint.setText("Ovaj prilog je dostupan samo za pregled.");
-            } else if (!canReviewDocuments.get()) {
-                reviewHint.setText("Odluka nije dostupna u trenutnoj fazi prijave ili dodjele.");
-            } else if (!entry.latest()) {
-                reviewHint.setText("O prethodnoj verziji nije moguće odlučiti.");
-            } else if (entry.status() != StatusDokumenta.NA_CEKANJU) {
-                reviewHint.setText("Odluka je već donesena.");
-            } else {
-                reviewHint.setText("Pregledajte dokument prije donošenja odluke.");
-            }
-        }
-    }
-
-    @FXML private void onApproveDocument() {
-        showReviewDialog(StatusDokumenta.ODOBREN);
-    }
-
-    @FXML private void onRejectDocument() {
-        showReviewDialog(StatusDokumenta.ODBIJEN);
-    }
-
-    private void showReviewDialog(StatusDokumenta decision) {
-        SessionUser actor = Session.getCurrentUser();
-        DocumentPreviewEntry entry = documentsTable.getSelectionModel().getSelectedItem();
-        if (actor == null || actor.role() != Role.KOMISIJA || !canReviewDocuments.get()
-                || !isPendingLatest(entry) || applicationId == null || screen.getScene() == null) return;
-        long appId = applicationId;
-        boolean rejection = decision == StatusDokumenta.ODBIJEN;
-        Label name = new Label(entry.name() + " · Verzija " + entry.version());
-        name.getStyleClass().add("title");
-        name.setWrapText(true);
-        Label warning = new Label("Nakon spremanja odluka se ne može promijeniti za ovu verziju dokumenta.");
-        warning.setWrapText(true);
-        warning.getStyleClass().add("secondary");
-        Label noteLabel = new Label(rejection ? "Razlog odbijanja (obavezno)" : "Napomena (opcionalno)");
-        TextArea note = new TextArea();
-        note.setPromptText(rejection ? "Navedite konkretan razlog odbijanja..." : "Unesite napomenu ako je potrebna...");
-        note.setWrapText(true);
-        note.setPrefRowCount(4);
-        Label count = new Label("0 / " + DocumentReviewService.MAX_NOTE_LENGTH);
-        count.getStyleClass().add("secondary");
-        note.textProperty().addListener((obs, old, text) ->
-                count.setText(text.length() + " / " + DocumentReviewService.MAX_NOTE_LENGTH));
-        VBox form = new VBox(10, name, warning, noteLabel, note, count);
-        AccountTask.message(reviewStatusMessage, "", false);
-        FormDialog.show(screen.getScene().getWindow(),
-                rejection ? "Odbijanje dokumenta" : "Odobravanje dokumenta", form, 0,
-                () -> DocumentReviewService.validateNote(decision, note.getText()),
-                input -> reviewService.review(actor, appId, entry.id(), decision, input),
-                () -> {
-                    if (screen.getScene() != null && Session.isCurrent(actor)) {
-                        AccountTask.success(reviewStatusMessage, rejection
-                                ? "Dokument je odbijen. Razlog je sačuvan."
-                                : "Dokument je odobren.");
-                        loadDetails();
-                    }
-                });
-    }
-
     @FXML
     private void onCalculateScores() {
-        if (applicationId == null || !calculateButton.isVisible() || calculateButton.isDisabled()) return;
+        if (applicationId == null) return;
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         AccountTask.run(screen, scoreStatusMessage, () -> {
             scoringService.calculate(actor, selectedId);
-            return scoringService.view(actor, selectedId);
-        }, view -> {
-            showScoreView(view);
+            return scoringService.lines(actor, selectedId);
+        }, lines -> {
+            showScores(lines);
             AccountTask.success(scoreStatusMessage, "Bodovi su izračunati.");
         });
     }
@@ -438,26 +239,7 @@ public class ApplicationDetailsController {
         if (applicationId == null) return;
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
-        setCalculateAvailable(false);
-        scoreTable.getItems().clear();
-        scoreTotalLabel.setText("Nije učitano");
-        AccountTask.run(screen, scoreStatusMessage, () -> scoringService.view(actor, selectedId), this::showScoreView);
-    }
-
-    private void setCalculateAvailable(boolean available) {
-        calculateButton.setVisible(available);
-        calculateButton.setManaged(available);
-        calculateButton.setDisable(!available);
-    }
-
-    private void showScoreView(ScoringService.ScoreView view) {
-        showScores(view.lines());
-        setCalculateAvailable(view.canCalculate());
-        if (!view.canCalculate() && Session.getCurrentUser() != null
-                && Session.getCurrentUser().role() == Role.KOMISIJA) {
-            AccountTask.message(scoreStatusMessage,
-                    "Samo čitanje. Bodovanje je dostupno za zatvoren konkurs i aktivnu nezavršenu dodjelu.", false);
-        }
+        AccountTask.run(screen, scoreStatusMessage, () -> scoringService.lines(actor, selectedId), this::showScores);
     }
 
     private void showScores(java.util.List<ScoringService.Line> lines) {
@@ -475,16 +257,8 @@ public class ApplicationDetailsController {
             return;
         }
 
-        setCalculateAvailable(false);
-        scoreTable.getItems().clear();
-        scoreTotalLabel.setText("Nije učitano");
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
-        canReviewDocuments.set(false);
-        setReviewActionsAvailable(false);
-        supplementAllowed = false;
-        updateSupplementButton();
-        reportButton.setDisable(true);
         AccountTask.message(previewStatusMessage, "", false);
 
         AccountTask.run(
@@ -504,19 +278,8 @@ public class ApplicationDetailsController {
         Student student = details.student();
         Konkurs competition = details.competition();
         AuthUser account = details.candidateAccount();
-        SessionUser actor = Session.getCurrentUser();
-        boolean reviewPhase = actor != null && actor.role() == Role.KOMISIJA
-                && CommitteeWorkPolicy.canWrite(competition.getStatus());
-        setReviewActionsAvailable(reviewPhase);
-        supplementAllowed = reviewPhase && details.canReviewDocuments()
-                && SupplementRequestService.canRequest(application.getStatus(), competition.getStatus(),
-                competition.getRokDopune(), DateTimes.nowUtc());
-        requestSupplementButton.setTooltip(new Tooltip(supplementAllowed
-                ? "Odaberite posljednju verziju dokumenta na čekanju."
-                : "Dopuna nije dostupna: provjerite status i rok dopune konkursa."));
 
         protocolNumber = application.getBrojProtokola();
-        reportButton.setDisable(false);
 
         protocolLabel.setText(
                 "Broj protokola: " + value(protocolNumber)
@@ -598,10 +361,6 @@ public class ApplicationDetailsController {
                 FXCollections.observableArrayList(details.documents())
         );
 
-        canReviewDocuments.set(reviewPhase && details.canReviewDocuments());
-        updateReviewInfo();
-        updateSupplementButton();
-
         int householdCount = details.household().size();
         int documentCount = details.documents().size();
 
@@ -644,30 +403,6 @@ public class ApplicationDetailsController {
                 : org.example.util.DateTimes.formatDateTime(date);
     }
 
-
-    private record OpenedReport(String candidate, byte[] pdf, OpenedPreview opened) {}
-
-    @FXML
-    private void onPreviewReport() {
-        long id = applicationId;
-        SessionUser actor = Session.getCurrentUser();
-        AccountTask.run(screen, statusMessage, () -> {
-            var report = service.report(actor, id);
-            try {
-                byte[] pdf = ApplicationReportPdf.render(report);
-                var preview = DocumentPreview.forReport(pdf);
-                return new OpenedReport(report.details().candidateAccount().fullName(), pdf,
-                        new OpenedPreview(preview, preview.render(0, 2.0)));
-            } catch (IOException e) {
-                throw new IllegalArgumentException("PDF izvještaj nije moguće pripremiti.", e);
-            }
-        }, report -> {
-            if (screen.getScene() == null || !Session.isCurrent(actor)) return;
-            DocumentPreviewWindow.showReport(screen.getScene().getWindow(), actor, id, report.candidate(),
-                    report.pdf(), report.opened().preview(), report.opened().firstPage(),
-                    () -> service.checkReportAccess(actor, id));
-        });
-    }
 
     @FXML
     private void onRefresh() {
