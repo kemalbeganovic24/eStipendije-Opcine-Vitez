@@ -23,6 +23,7 @@ import org.example.service.ScoringService;
 import org.example.service.DocumentPreview;
 import org.example.service.PdfValidation;
 import org.example.service.SupplementRequestService;
+import org.example.service.CommitteeWorkPolicy;
 import org.example.util.DateTimes;
 import org.example.util.ThemeManager;
 import org.example.util.Session;
@@ -135,8 +136,7 @@ public class ApplicationDetailsController {
         documentsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) ->
                 updateSupplementButton());
 
-        reviewActions.setVisible(actor.role() == Role.KOMISIJA);
-        reviewActions.setManaged(reviewActions.isVisible());
+        setReviewActionsAvailable(false);
         var selected = documentsTable.getSelectionModel().selectedItemProperty();
         var decisionDisabled = Bindings.createBooleanBinding(
                 () -> !canReviewDocuments.get() || !isPendingLatest(selected.get()),
@@ -279,6 +279,11 @@ public class ApplicationDetailsController {
         });
     }
 
+    private void setReviewActionsAvailable(boolean available) {
+        reviewActions.setVisible(available);
+        reviewActions.setManaged(available);
+    }
+
     private void updateSupplementButton() {
         var selected = documentsTable.getSelectionModel().getSelectedItem();
         requestSupplementButton.setDisable(!supplementAllowed || !isPendingLatest(selected));
@@ -417,14 +422,14 @@ public class ApplicationDetailsController {
 
     @FXML
     private void onCalculateScores() {
-        if (applicationId == null) return;
+        if (applicationId == null || !calculateButton.isVisible() || calculateButton.isDisabled()) return;
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         AccountTask.run(screen, scoreStatusMessage, () -> {
             scoringService.calculate(actor, selectedId);
-            return scoringService.lines(actor, selectedId);
-        }, lines -> {
-            showScores(lines);
+            return scoringService.view(actor, selectedId);
+        }, view -> {
+            showScoreView(view);
             AccountTask.success(scoreStatusMessage, "Bodovi su izračunati.");
         });
     }
@@ -433,7 +438,26 @@ public class ApplicationDetailsController {
         if (applicationId == null) return;
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
-        AccountTask.run(screen, scoreStatusMessage, () -> scoringService.lines(actor, selectedId), this::showScores);
+        setCalculateAvailable(false);
+        scoreTable.getItems().clear();
+        scoreTotalLabel.setText("Nije učitano");
+        AccountTask.run(screen, scoreStatusMessage, () -> scoringService.view(actor, selectedId), this::showScoreView);
+    }
+
+    private void setCalculateAvailable(boolean available) {
+        calculateButton.setVisible(available);
+        calculateButton.setManaged(available);
+        calculateButton.setDisable(!available);
+    }
+
+    private void showScoreView(ScoringService.ScoreView view) {
+        showScores(view.lines());
+        setCalculateAvailable(view.canCalculate());
+        if (!view.canCalculate() && Session.getCurrentUser() != null
+                && Session.getCurrentUser().role() == Role.KOMISIJA) {
+            AccountTask.message(scoreStatusMessage,
+                    "Samo čitanje. Bodovanje je dostupno za zatvoren konkurs i aktivnu nezavršenu dodjelu.", false);
+        }
     }
 
     private void showScores(java.util.List<ScoringService.Line> lines) {
@@ -451,9 +475,13 @@ public class ApplicationDetailsController {
             return;
         }
 
+        setCalculateAvailable(false);
+        scoreTable.getItems().clear();
+        scoreTotalLabel.setText("Nije učitano");
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         canReviewDocuments.set(false);
+        setReviewActionsAvailable(false);
         supplementAllowed = false;
         updateSupplementButton();
         reportButton.setDisable(true);
@@ -477,8 +505,10 @@ public class ApplicationDetailsController {
         Konkurs competition = details.competition();
         AuthUser account = details.candidateAccount();
         SessionUser actor = Session.getCurrentUser();
-        supplementAllowed = actor != null && actor.role() == Role.KOMISIJA
-                && details.canReviewDocuments()
+        boolean reviewPhase = actor != null && actor.role() == Role.KOMISIJA
+                && CommitteeWorkPolicy.canWrite(competition.getStatus());
+        setReviewActionsAvailable(reviewPhase);
+        supplementAllowed = reviewPhase && details.canReviewDocuments()
                 && SupplementRequestService.canRequest(application.getStatus(), competition.getStatus(),
                 competition.getRokDopune(), DateTimes.nowUtc());
         requestSupplementButton.setTooltip(new Tooltip(supplementAllowed
@@ -568,7 +598,7 @@ public class ApplicationDetailsController {
                 FXCollections.observableArrayList(details.documents())
         );
 
-        canReviewDocuments.set(details.canReviewDocuments());
+        canReviewDocuments.set(reviewPhase && details.canReviewDocuments());
         updateReviewInfo();
         updateSupplementButton();
 

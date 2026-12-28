@@ -37,7 +37,7 @@ public final class DocumentReviewService {
         AccountTransaction.runAuthorized(actor, c -> {
             ApplicationReviewAccess.requireActive(c, actor);
             if (!assignments.lockDecisionAccess(c, applicationId, actor.id())) {
-                throw new SecurityException("Samo aktivni, dodijeljeni član komisije može odlučivati tokom provjere prijave.");
+                throw new SecurityException("Samo aktivni, dodijeljeni član komisije može odlučivati tokom provjere prijave na zatvorenom konkursu.");
             }
             if (!documents.lockPendingLatestForReview(c, applicationId, documentId)) {
                 throw new IllegalArgumentException("Dokument nije dostupan za odlučivanje. Osvježite prijavu; prethodne verzije i završene odluke nisu promjenljive.");

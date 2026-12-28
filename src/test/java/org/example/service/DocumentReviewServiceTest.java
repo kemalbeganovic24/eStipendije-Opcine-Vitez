@@ -32,6 +32,8 @@ class DocumentReviewServiceTest {
             s.execute("INSERT INTO uloge VALUES (1,'ADMIN'),(2,'KOMISIJA'),(3,'STUDENT')");
             s.execute("CREATE TABLE korisnici (id BIGINT PRIMARY KEY, aktivan BOOLEAN, uloga_id BIGINT, lozinka_hash VARCHAR(100))");
             s.execute("INSERT INTO korisnici VALUES (1,TRUE,1,'hash'),(2,TRUE,2,'hash'),(3,TRUE,2,'hash'),(4,TRUE,3,'hash')");
+            s.execute("CREATE TABLE konkursi (id BIGINT PRIMARY KEY, status VARCHAR(30))");
+            s.execute("INSERT INTO konkursi VALUES (5,'ZATVOREN')");
             s.execute("CREATE TABLE prijave (id BIGINT PRIMARY KEY, konkurs_id BIGINT, status VARCHAR(30))");
             s.execute("INSERT INTO prijave VALUES (10,5,'U_PROVJERI'),(11,5,'U_PROVJERI')");
             s.execute("CREATE TABLE dodjele_prijava (id BIGINT PRIMARY KEY, prijava_id BIGINT, komisija_korisnik_id BIGINT, status VARCHAR(30))");
@@ -140,6 +142,24 @@ class DocumentReviewServiceTest {
         execute("UPDATE clanovi_komisije_konkursa SET aktivan=FALSE WHERE korisnik_id=2");
         assertThrows(SecurityException.class, () -> service.review(actor, 10, 101, StatusDokumenta.ODOBREN, null));
         assertReview(101, StatusDokumenta.NA_CEKANJU, null, null);
+    }
+
+    @Test void committeeCanReadButCannotApproveOrRejectOutsideClosedCompetition() throws SQLException {
+        var actor = login(2, Role.KOMISIJA);
+        for (String status : new String[]{"OTVOREN", "NACRT", "OBJAVLJEN", "ARHIVIRAN"}) {
+            execute("UPDATE konkursi SET status='" + status + "' WHERE id=5");
+            assertThrows(SecurityException.class, () -> service.review(actor, 10, 101, StatusDokumenta.ODOBREN, null));
+            assertThrows(SecurityException.class, () -> service.review(actor, 10, 102, StatusDokumenta.ODBIJEN, "Razlog"));
+            assertReview(101, StatusDokumenta.NA_CEKANJU, null, null);
+            assertReview(102, StatusDokumenta.NA_CEKANJU, null, null);
+        }
+        execute("UPDATE konkursi SET status='OTVOREN' WHERE id=5");
+        assertTrue(new org.example.dao.AssignmentDao().lockReviewAccess(keeper, 10, 2));
+        execute("UPDATE konkursi SET status='ZATVOREN' WHERE id=5");
+        service.review(actor, 10, 101, StatusDokumenta.ODOBREN, null);
+        service.review(actor, 10, 102, StatusDokumenta.ODBIJEN, "Razlog");
+        assertReview(101, StatusDokumenta.ODOBREN, null, 2L);
+        assertReview(102, StatusDokumenta.ODBIJEN, "Razlog", 2L);
     }
 
     @Test void inactiveAccountAndFinalizedApplicationCannotDecide() throws SQLException {

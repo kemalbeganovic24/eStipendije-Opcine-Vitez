@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.CommitteeCompetitionsController" fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="12">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <FlowPane hgap="10" vgap="6" alignment="CENTER_LEFT">
+            <Label text="Konkursi" styleClass="page-title"/>
+            <Label fx:id="count" text="—" styleClass="badge"/>
+            <Label text="Samo čitanje" styleClass="badge"/>
+            <Button text="Osvježi" styleClass="quiet" onAction="#refresh"/>
+        </FlowPane>
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+        <FlowPane hgap="10" vgap="8" alignment="CENTER_LEFT">
+            <TextField fx:id="search" promptText="Naziv ili godina" prefWidth="230"/>
+            <ComboBox fx:id="statusFilter" prefWidth="145" accessibleText="Filter statusa konkursa"/>
+            <Button text="Očisti filtere" onAction="#clearFilters"/>
+        </FlowPane>
+        <TableView fx:id="competitions" prefHeight="250" minHeight="130">
+            <placeholder><Label text="Nema dostupnih konkursa. Provjerite imenovanje ili filtere."/></placeholder>
+        </TableView>
+        <VBox fx:id="detail" spacing="10" styleClass="card" visible="false" managed="false">
+            <Label fx:id="detailTitle" styleClass="title" wrapText="true"/>
+            <Label fx:id="summary" styleClass="secondary" wrapText="true"/>
+            <Label fx:id="description" wrapText="true"/>
+            <Label fx:id="permission" styleClass="status-message" wrapText="true" maxWidth="Infinity"/>
+            <TabPane tabClosingPolicy="UNAVAILABLE">
+                <Tab text="Kategorije">
+                    <TableView fx:id="categories" prefHeight="230"/>
+                </Tab>
+                <Tab text="Kriteriji bodovanja">
+                    <VBox spacing="8">
+                        <TableView fx:id="criteria" prefHeight="230"/>
+                        <Label text="Intervali skale odabranog kriterija" styleClass="secondary" wrapText="true"/>
+                        <TableView fx:id="scales" prefHeight="155">
+                            <placeholder><Label text="Odaberite kriterij koji ima skalu."/></placeholder>
+                        </TableView>
+                    </VBox>
+                </Tab>
+                <Tab text="Dokumenti">
+                    <TableView fx:id="requirements" prefHeight="230"/>
+                </Tab>
+                <Tab text="Komisija">
+                    <TableView fx:id="committee" prefHeight="230"/>
+                </Tab>
+            </TabPane>
+        </VBox>
+    </VBox>
+</ScrollPane>

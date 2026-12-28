@@ -41,6 +41,25 @@ public final class CompetitionDao {
                 """, CompetitionDao::map, reviewerId);
     }
 
+    /** Imenovanje je dovoljno za pregled konkursa i prije raspodjele prijava. */
+    public List<Konkurs> findCommitteeCompetitions(Connection connection, long reviewerId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT k.* FROM konkursi k
+                JOIN clanovi_komisije_konkursa c ON c.konkurs_id = k.id
+                WHERE c.korisnik_id = ? AND c.aktivan = TRUE AND k.status <> 'NACRT'
+                ORDER BY k.datum_od DESC, k.id
+                """, CompetitionDao::map, reviewerId);
+    }
+
+    public Optional<Konkurs> findCommitteeCompetition(Connection connection, long reviewerId, long competitionId)
+            throws SQLException {
+        return JdbcQueries.findOne(connection, """
+                SELECT k.* FROM konkursi k
+                JOIN clanovi_komisije_konkursa c ON c.konkurs_id = k.id
+                WHERE c.korisnik_id = ? AND c.aktivan = TRUE AND k.status <> 'NACRT' AND k.id = ?
+                """, CompetitionDao::map, reviewerId, competitionId);
+    }
+
     public List<Konkurs> findAll(Connection connection) throws SQLException {
         return JdbcQueries.findAll(connection, "SELECT * FROM konkursi ORDER BY datum_od DESC, id", CompetitionDao::map);
     }

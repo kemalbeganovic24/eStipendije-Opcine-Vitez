@@ -356,7 +356,7 @@
                 <Label fx:id="scoreTotalLabel" text="Nije izračunato" styleClass="badge"/>
                 <Region HBox.hgrow="ALWAYS"/>
                 <Button fx:id="calculateButton" text="Izračunaj bodove" styleClass="primary"
-                        onAction="#onCalculateScores"/>
+                        visible="false" managed="false" disable="true" onAction="#onCalculateScores"/>
             </HBox>
             <Label fx:id="scoreStatusMessage" styleClass="status-message" wrapText="true"
                    maxWidth="Infinity" visible="false" managed="false"/>

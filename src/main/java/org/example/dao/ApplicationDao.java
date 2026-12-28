@@ -29,6 +29,10 @@ public final class ApplicationDao {
         return JdbcQueries.findOne(connection, "SELECT * FROM prijave WHERE id = ?", ApplicationDao::map, id);
     }
 
+    public Optional<Application> findByIdForUpdate(Connection connection, long id) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM prijave WHERE id = ? FOR UPDATE", ApplicationDao::map, id);
+    }
+
     public Optional<Application> findByStudentAndCompetition(Connection connection, long studentId, long competitionId)
             throws SQLException {
         return JdbcQueries.findOne(connection, "SELECT * FROM prijave WHERE student_id = ? AND konkurs_id = ?",

@@ -49,12 +49,40 @@ class SupplementRequestServiceTest {
                 () -> SupplementRequestService.normalizeReason("x".repeat(2001)));
         var now = LocalDateTime.of(2026, 12, 28, 12, 0);
         assertTrue(SupplementRequestService.canRequest(StatusPrijave.PODNESENA, StatusKonkursa.ZATVOREN, now, now));
-        assertTrue(SupplementRequestService.canRequest(StatusPrijave.U_PROVJERI, StatusKonkursa.OTVOREN, now, now));
+        assertFalse(SupplementRequestService.canRequest(StatusPrijave.U_PROVJERI, StatusKonkursa.OTVOREN, now, now));
         assertFalse(SupplementRequestService.canRequest(StatusPrijave.PODNESENA, StatusKonkursa.ZATVOREN, null, now));
         assertFalse(SupplementRequestService.canRequest(StatusPrijave.PODNESENA, StatusKonkursa.ZATVOREN, now.minusSeconds(1), now));
         assertFalse(SupplementRequestService.canRequest(StatusPrijave.DRAFT, StatusKonkursa.OTVOREN, now, now));
         assertFalse(SupplementRequestService.canRequest(StatusPrijave.BODOVANA, StatusKonkursa.ZATVOREN, now, now));
         assertFalse(SupplementRequestService.canRequest(StatusPrijave.PODNESENA, StatusKonkursa.OBJAVLJEN, now, now));
+    }
+
+    @Test
+    void preservesExistingStudentReplacementRightsButPreventsCommitteeWritesOutsideClosedCompetition() throws Exception {
+        var now = DateTimes.nowUtc();
+        assertTrue(SupplementRequestService.canReplace(StatusKonkursa.OTVOREN, now, now));
+        assertTrue(SupplementRequestService.canReplace(StatusKonkursa.ZATVOREN, now, now));
+        assertFalse(SupplementRequestService.canReplace(StatusKonkursa.ZATVOREN, now.minusSeconds(1), now));
+        assertFalse(SupplementRequestService.canReplace(StatusKonkursa.OBJAVLJEN, now, now));
+
+        var actor = login(2, Role.KOMISIJA);
+        Connection c = mock(Connection.class);
+        try (var access = mockStatic(ApplicationReviewAccess.class);
+             var contexts = mockConstruction(SupplementRequestDao.class);
+             var docs = mockConstruction(DocumentDao.class);
+             var audits = mockConstruction(AuditDao.class)) {
+            var service = new SupplementRequestService(() -> c);
+            var dao = contexts.constructed().getFirst();
+            for (StatusKonkursa status : StatusKonkursa.values()) {
+                if (status == StatusKonkursa.ZATVOREN) continue;
+                when(dao.lockContext(c, 10, 2)).thenReturn(Optional.of(new SupplementRequestDao.Context(
+                        StatusPrijave.U_PROVJERI, status, now.plusDays(1), now)));
+                assertThrows(IllegalArgumentException.class, () -> service.request(actor, 10, 100, "Razlog"));
+            }
+            verifyNoInteractions(docs.constructed().getFirst(), audits.constructed().getFirst());
+            verify(c, times(StatusKonkursa.values().length - 1)).rollback();
+            verify(c, never()).commit();
+        }
     }
 
     @Test

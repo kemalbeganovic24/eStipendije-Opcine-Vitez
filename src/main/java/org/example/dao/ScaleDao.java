@@ -26,6 +26,14 @@ public final class ScaleDao {
                 """, ScaleDao::map, criterionId);
     }
 
+    public List<SkalaInterval> findByCompetitionId(Connection connection, long competitionId) throws SQLException {
+        return JdbcQueries.findAll(connection, """
+                SELECT s.id, s.kriterij_id, s.od_vrijednost, s.do_vrijednost, s.bodovi
+                FROM skale_kriterija s JOIN kriteriji_bodovanja k ON k.id = s.kriterij_id
+                WHERE k.konkurs_id = ? ORDER BY s.kriterij_id, s.od_vrijednost
+                """, ScaleDao::map, competitionId);
+    }
+
     public int countByCriterionId(Connection connection, long criterionId) throws SQLException {
         return JdbcQueries.findOne(connection, "SELECT COUNT(*) FROM skale_kriterija WHERE kriterij_id = ?",
                 row -> row.getInt(1), criterionId).orElse(0);

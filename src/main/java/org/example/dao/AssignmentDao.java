@@ -104,10 +104,12 @@ public final class AssignmentDao {
         return JdbcQueries.findOne(connection, """
                 SELECT d.id FROM dodjele_prijava d
                 JOIN prijave p ON p.id = d.prijava_id
+                JOIN konkursi k ON k.id = p.konkurs_id
                 JOIN clanovi_komisije_konkursa c ON c.konkurs_id = p.konkurs_id
                     AND c.korisnik_id = d.komisija_korisnik_id
                 WHERE d.prijava_id = ? AND d.komisija_korisnik_id = ?
                   AND d.status IN ('DODIJELJENA','U_OBRADI') AND c.aktivan = TRUE
+                  AND k.status = 'ZATVOREN'
                   AND p.status IN ('PODNESENA','U_PROVJERI','DOPUNA_TRAZENA')
                 FOR UPDATE
                 """, row -> row.getLong(1), applicationId, reviewerId).isPresent();
