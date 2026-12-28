@@ -302,9 +302,16 @@ public class KonkursService {
             lockDraft(connection, current.getKonkursId());
             Kriterij changes = KonkursValidation.criterion(input, current.getKonkursId(), sourcesByCode(connection));
             requireCategoryBelongs(connection, changes.getKategorijaId(), current.getKonkursId());
-            if (current.getTipKriterija() == TipKriterija.SKALA && changes.getTipKriterija() != TipKriterija.SKALA
-                    && scales.countByCriterionId(connection, criterionId) > 0) {
-                throw new IllegalArgumentException("Kriterij ima intervale skale. Obrišite ih prije promjene tipa.");
+            var highest = scales.highestPointsForUpdate(connection, criterionId);
+            if (highest.isPresent()) {
+                if (changes.getTipKriterija() != TipKriterija.SKALA) {
+                    throw new IllegalArgumentException("Kriterij ima intervale skale. Obrišite ih prije promjene tipa.");
+                }
+                if (changes.getMaxBodova().compareTo(highest.get()) < 0) {
+                    String minimum = highest.get().stripTrailingZeros().toPlainString().replace('.', ',');
+                    throw new IllegalArgumentException("Unesite najmanje " + minimum
+                            + " u polje „Maksimalni bodovi” ili prvo smanjite bodove u intervalima skale.");
+                }
             }
             changes.setId(criterionId);
             if (!criteria.update(connection, changes)) {
