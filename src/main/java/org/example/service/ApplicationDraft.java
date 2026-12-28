@@ -67,11 +67,11 @@ public record ApplicationDraft(Student student, Application application, List<Ka
         }
 
         public Contact validated() {
-            return new Contact(AccountValidation.required(parent, "Ime roditelja", 100),
-                    AccountValidation.required(address, "Adresa", 255),
-                    AccountValidation.required(town, "Mjesto", 120),
-                    AccountValidation.required(municipality, "Općina", 120),
-                    AccountValidation.required(phone, "Telefon", 30));
+            return new Contact(AccountValidation.personName(parent, "Ime roditelja", 100, true),
+                    AccountValidation.textWithLetters(address, "Adresa", 255, true),
+                    AccountValidation.textWithLetters(town, "Mjesto", 120, true),
+                    AccountValidation.textWithLetters(municipality, "Općina", 120, true),
+                    AccountValidation.phone(phone, true));
         }
     }
 
@@ -80,9 +80,9 @@ public record ApplicationDraft(Student student, Application application, List<Ka
         public static final int MAX_YEAR = 6;
 
         public Studies validated() {
-            String universityName = AccountValidation.required(university, "Univerzitet", 255);
-            String facultyName = AccountValidation.required(faculty, "Fakultet", 255);
-            String studyProgram = AccountValidation.required(program, "Smjer", 255);
+            String universityName = AccountValidation.textWithLetters(university, "Univerzitet", 255, true);
+            String facultyName = AccountValidation.textWithLetters(faculty, "Fakultet", 255, true);
+            String studyProgram = AccountValidation.textWithLetters(program, "Smjer", 255, true);
             if (cycle == null) throw new IllegalArgumentException("Odaberite ciklus studija.");
             if (year == null || year < 1 || year > MAX_YEAR) {
                 throw new IllegalArgumentException("Odaberite godinu studija od 1 do " + MAX_YEAR + ".");

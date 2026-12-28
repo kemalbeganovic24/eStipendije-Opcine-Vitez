@@ -110,6 +110,13 @@ final class RankingWindow {
     }
 
     private void onDownload() {
+        String number = documentNumber.getText().strip();
+        if (!number.isEmpty() && (!number.matches("[\\p{L}0-9][\\p{L}0-9 ./_-]*")
+                || number.codePoints().noneMatch(Character::isDigit))) {
+            AccountTask.message(message, "Unesite broj akta, npr. 01-1-34-1-386/25-2, ili ostavite polje prazno.", true);
+            documentNumber.requestFocus();
+            return;
+        }
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Spremi rang-listu");
         chooser.setInitialFileName(fileName);

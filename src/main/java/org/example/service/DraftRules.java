@@ -48,7 +48,7 @@ public final class DraftRules {
         var keys = new HashSet<Long>();
         int year = LocalDate.now(DateTimes.LOCAL_ZONE).getYear();
         for (HouseholdMember member : members) {
-            AccountValidation.required(member.name(), "Ime i prezime člana", 200);
+            AccountValidation.personName(member.name(), "Ime i prezime člana", 200, true);
             if (!keys.add(member.key()) || member.relation() == null || member.status() == null
                     || member.applicant() != (member.relation() == Relation.STUDENT)) {
                 throw new IllegalArgumentException("Provjerite srodstvo i status članova domaćinstva.");
