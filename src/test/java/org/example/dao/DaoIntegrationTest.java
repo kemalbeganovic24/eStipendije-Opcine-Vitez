@@ -259,6 +259,68 @@ class DaoIntegrationTest {
     }
 
     @Test
+    void ves52RequestsSupplementAndPreservesBothDocumentVersions() throws SQLException {
+        Fixture fixture = insertDraft();
+        long applicationId = fixture.application().getId();
+        long studentId = fixture.application().getStudentId();
+        var requests = new SupplementRequestDao();
+
+        var requirement = new RequiredDocument(fixture.competition().getId(), null, 1, true,
+                null, null, null, 2_000L, OdnosiSeNa.STUDENT, null, true);
+        long requirementId = documents.insertRequirement(connection, requirement);
+        long first = documents.insert(connection, new ApplicationDocument(applicationId, requirementId, null,
+                insertPdf(fixture.studentUser(), "ves52-first")));
+        var secondDocument = new ApplicationDocument(applicationId, requirementId, null,
+                insertPdf(fixture.studentUser(), "ves52-second"));
+        secondDocument.setRedniBroj(2);
+        long second = documents.insert(connection, secondDocument);
+        submit(fixture);
+        assign(fixture);
+        String protocol = applications.findById(connection, applicationId).orElseThrow().getBrojProtokola();
+
+        assertTrue(requests.lockContext(connection, applicationId, fixture.admin()).isEmpty());
+        var context = requests.lockContext(connection, applicationId, fixture.reviewer()).orElseThrow();
+        assertEquals(StatusPrijave.PODNESENA, context.applicationStatus());
+        assertEquals(StatusKonkursa.ZATVOREN, context.competitionStatus());
+        assertNotNull(context.deadline());
+
+        assertTrue(documents.lockPendingLatestForReview(connection, applicationId, first));
+        assertTrue(documents.review(connection, first, StatusDokumenta.DOPUNA_TRAZENA, "Nova ovjera", fixture.reviewer()));
+        assertTrue(documents.review(connection, second, StatusDokumenta.DOPUNA_TRAZENA, "Čitljiviji PDF", fixture.reviewer()));
+        assertEquals(StatusPrijave.DOPUNA_TRAZENA, requests.currentStatus(connection, applicationId).orElseThrow());
+        assertFalse(documents.lockPendingLatestForReview(connection, applicationId, first));
+        var visible = requests.findForStudent(connection, studentId);
+        assertEquals(2, visible.size());
+        assertTrue(visible.stream().anyMatch(r -> r.documentId() == first && r.reason().equals("Nova ovjera")));
+        assertTrue(requests.findForStudent(connection, Long.MAX_VALUE).isEmpty());
+        assertTrue(requests.lockReplacement(connection, Long.MAX_VALUE, first).isEmpty());
+
+        for (long previousId : List.of(first, second)) {
+            var item = requests.lockReplacement(connection, studentId, previousId).orElseThrow();
+            var newDocument = new ApplicationDocument(item.applicationId(), item.requirementId(), item.memberId(),
+                    insertPdf(fixture.studentUser(), "ves52-replacement-" + previousId));
+            newDocument.setRedniBroj(item.number());
+            newDocument.setVerzija(item.version() + 1);
+            long newId = documents.insert(connection, newDocument);
+            var previous = documents.findById(connection, previousId).orElseThrow();
+            assertEquals(StatusDokumenta.DOPUNA_TRAZENA, previous.getStatus());
+            assertNotNull(previous.getNapomenaKomisije());
+            var replacement = documents.findById(connection, newId).orElseThrow();
+            assertEquals(StatusDokumenta.NA_CEKANJU, replacement.getStatus());
+            assertEquals(2, replacement.getVerzija());
+            assertNull(replacement.getNapomenaKomisije());
+            assertTrue(requests.lockReplacement(connection, studentId, previousId).isEmpty());
+            assertTrue(documents.lockPendingLatestForReview(connection, applicationId, newId));
+            assertEquals(previousId == first, requests.hasOutstanding(connection, applicationId));
+        }
+        assertTrue(requests.findForStudent(connection, studentId).isEmpty());
+        assertTrue(applications.updateStatus(connection, applicationId, StatusPrijave.DOPUNA_TRAZENA, StatusPrijave.U_PROVJERI));
+        assertEquals(protocol, applications.findById(connection, applicationId).orElseThrow().getBrojProtokola());
+        assertTrue(audit.findByEntity(connection, "dokumenti_prijave", first).stream()
+                .anyMatch(event -> event.getAkcija() == AkcijaAuditLog.DOCUMENT_REVIEW));
+    }
+
+    @Test
     void ves51ApprovalAndRejectionRecordReviewerTimeAndAudit() throws SQLException {
         Fixture fixture = insertDraft();
         long applicationId = fixture.application().getId();

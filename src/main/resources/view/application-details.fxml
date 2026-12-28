@@ -340,8 +340,12 @@
                         onAction="#onApproveDocument" styleClass="primary" disable="true"/>
                 <Button fx:id="rejectDocumentButton" text="Odbij dokument"
                         onAction="#onRejectDocument" styleClass="danger" disable="true"/>
+                <Button fx:id="requestSupplementButton" text="Zatraži dopunu" onAction="#onRequestSupplement"
+                        visible="false" managed="false" disable="true"/>
             </HBox>
             <Label fx:id="reviewStatusMessage" styleClass="status-message" wrapText="true"
+                   maxWidth="Infinity" visible="false" managed="false"/>
+            <Label fx:id="supplementFeedback" styleClass="status-message" wrapText="true"
                    maxWidth="Infinity" visible="false" managed="false"/>
         </VBox>
 

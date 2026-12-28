@@ -22,6 +22,9 @@ import org.example.service.DocumentReviewService;
 import org.example.service.ScoringService;
 import org.example.service.DocumentPreview;
 import org.example.service.PdfValidation;
+import org.example.service.SupplementRequestService;
+import org.example.util.DateTimes;
+import org.example.util.ThemeManager;
 import org.example.util.Session;
 
 import java.io.IOException;
@@ -83,6 +86,11 @@ public class ApplicationDetailsController {
     @FXML private TableColumn<DocumentPreviewEntry, String> documentStatusColumn;
     @FXML private TableColumn<DocumentPreviewEntry, String> documentNoteColumn;
 
+    @FXML private Button requestSupplementButton;
+    @FXML private Label supplementFeedback;
+    private final SupplementRequestService supplementService = new SupplementRequestService();
+    private boolean supplementAllowed;
+
     @FXML private Label scoreTotalLabel;
     @FXML private Label scoreStatusMessage;
     @FXML private Button calculateButton;
@@ -121,6 +129,12 @@ public class ApplicationDetailsController {
         }
 
         configureTables();
+        requestSupplementButton.setVisible(actor.role() == Role.KOMISIJA);
+        requestSupplementButton.setManaged(requestSupplementButton.isVisible());
+        requestSupplementButton.setDisable(true);
+        documentsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) ->
+                updateSupplementButton());
+
         reviewActions.setVisible(actor.role() == Role.KOMISIJA);
         reviewActions.setManaged(reviewActions.isVisible());
         var selected = documentsTable.getSelectionModel().selectedItemProperty();
@@ -265,6 +279,53 @@ public class ApplicationDetailsController {
         });
     }
 
+    private void updateSupplementButton() {
+        var selected = documentsTable.getSelectionModel().getSelectedItem();
+        requestSupplementButton.setDisable(!supplementAllowed || !isPendingLatest(selected));
+    }
+
+    @FXML
+    private void onRequestSupplement() {
+        var selected = documentsTable.getSelectionModel().getSelectedItem();
+        if (applicationId == null || !isPendingLatest(selected) || requestSupplementButton.isDisabled()
+                || screen.getScene() == null) return;
+        SessionUser actor = Session.getCurrentUser();
+        long id = applicationId;
+        Dialog<String> dialog = new Dialog<>();
+        dialog.initOwner(screen.getScene().getWindow());
+        dialog.setTitle("Zahtjev za dopunu dokumentacije");
+        dialog.setHeaderText(selected.type() + " · verzija " + selected.version());
+        TextArea reason = new TextArea();
+        reason.setPromptText("Opišite šta student treba ispraviti ili dostaviti.");
+        reason.setWrapText(true);
+        reason.setPrefRowCount(4);
+        Label count = new Label();
+        count.textProperty().bind(Bindings.createStringBinding(() ->
+                reason.getText().strip().length() + " / " + SupplementRequestService.MAX_REASON_LENGTH,
+                reason.textProperty()));
+        dialog.getDialogPane().setContent(new VBox(8, new Label("Razlog dopune (obavezan)"), reason, count));
+        ButtonType send = new ButtonType("Zatraži dopunu", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().setAll(send, ButtonType.CANCEL);
+        dialog.getDialogPane().lookupButton(send).disableProperty().bind(Bindings.createBooleanBinding(
+                () -> reason.getText().isBlank() || reason.getText().strip().length() > SupplementRequestService.MAX_REASON_LENGTH,
+                reason.textProperty()));
+        dialog.setResultConverter(button -> button == send ? reason.getText().strip() : null);
+        ThemeManager.apply(dialog.getDialogPane());
+        dialog.showAndWait().ifPresent(note -> {
+            if (screen.getScene() == null || !Session.isCurrent(actor)) return;
+            AccountTask.run(screen, supplementFeedback, () -> {
+                supplementService.request(actor, id, selected.id(), note);
+                return null;
+            }, ignored -> {
+                if (screen.getScene() != null && Session.isCurrent(actor)) {
+                    requestSupplementButton.setDisable(true);
+                    AccountTask.success(supplementFeedback, "Zahtjev je poslan studentu. Prijava čeka dopunu.");
+                    loadDetails();
+                }
+            });
+        });
+    }
+
     private static boolean isPendingLatest(DocumentPreviewEntry entry) {
         return entry != null && entry.id() > 0 && entry.latest() && entry.status() == StatusDokumenta.NA_CEKANJU;
     }
@@ -393,6 +454,8 @@ public class ApplicationDetailsController {
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         canReviewDocuments.set(false);
+        supplementAllowed = false;
+        updateSupplementButton();
         reportButton.setDisable(true);
         AccountTask.message(previewStatusMessage, "", false);
 
@@ -413,6 +476,14 @@ public class ApplicationDetailsController {
         Student student = details.student();
         Konkurs competition = details.competition();
         AuthUser account = details.candidateAccount();
+        SessionUser actor = Session.getCurrentUser();
+        supplementAllowed = actor != null && actor.role() == Role.KOMISIJA
+                && details.canReviewDocuments()
+                && SupplementRequestService.canRequest(application.getStatus(), competition.getStatus(),
+                competition.getRokDopune(), DateTimes.nowUtc());
+        requestSupplementButton.setTooltip(new Tooltip(supplementAllowed
+                ? "Odaberite posljednju verziju dokumenta na čekanju."
+                : "Dopuna nije dostupna: provjerite status i rok dopune konkursa."));
 
         protocolNumber = application.getBrojProtokola();
         reportButton.setDisable(false);
@@ -499,6 +570,7 @@ public class ApplicationDetailsController {
 
         canReviewDocuments.set(details.canReviewDocuments());
         updateReviewInfo();
+        updateSupplementButton();
 
         int householdCount = details.household().size();
         int documentCount = details.documents().size();

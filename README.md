@@ -700,3 +700,11 @@ JavaFX integracijski test prati unos u zasebnom dijalogu, ponovno otvaranje dija
 ```powershell
 .\mvnw.cmd "-Dtest=SceneActivityTrackerIntegrationTest" "-Dtest.excluded.groups=" "-Destipendija.test.session.ui=true" test
 ```
+
+### VES-52 – Zahtjev za dopunu dokumentacije
+
+- Imenovani član komisije s aktivnom dodjelom može zatražiti dopunu najnovije verzije stvarnog dokumenta u statusu `NA_CEKANJU`, uz obavezan razlog (do 2000 znakova), samo u dozvoljenom statusu prijave i dok nije istekao definisani rok dopune. Administrator ima pregled, ne i ovu odluku.
+- Postojeći MySQL trigger postavlja dokument i prijavu u `DOPUNA_TRAZENA`, evidentira pregled i čuva napomenu. Servis provjerava ishod unutar transakcije; dodatno bilježi stvarnog aktera promjene statusa prijave.
+- Student na ekranu **Prijava na konkurs → Zahtjevi za dopunu** vidi samo svoje neriješene zahtjeve, razlog, protokol i rok, i kada je konkurs zatvoren. Može dostaviti zamjenski PDF za konkretan zahtjev do roka. Koriste se postojeća validacija PDF-a, provjera veličine, SHA-256, spremište i čišćenje nakon rollbacka.
+- Svaka zamjena dobija novu verziju u statusu `NA_CEKANJU` (historija ostaje nepromijenjena). Kada nema više neriješenih zahtjeva za tu prijavu, status prelazi u `U_PROVJERI`; protokol i datum zaprimanja se ne mijenjaju. Dodjela ostaje istom članu komisije.
+- Prilozi iz pomoćnih tabela nacrta (negativni sintetički ID-evi u pregledu) nemaju polja za službeni pregled i nisu obuhvaćeni ovim zadatkom. Nema promjena šeme baze ni triggera; koristi se postojeća ažurirana šema. Obavještenje je u aplikaciji, ne putem emaila.

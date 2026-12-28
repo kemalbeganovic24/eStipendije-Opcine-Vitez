@@ -8,6 +8,7 @@ import org.example.dao.DocumentDao;
 import org.example.dao.HouseholdDao;
 import org.example.dao.ReferenceDao;
 import org.example.dao.StudentDao;
+import org.example.dao.SupplementRequestDao;
 import org.example.dao.UserDao;
 import org.example.model.Application;
 import org.example.model.ApplicationDocument;
@@ -22,6 +23,7 @@ import org.example.model.SessionUser;
 import org.example.model.StatusKonkursa;
 import org.example.model.StatusPrijave;
 import org.example.model.Student;
+import org.example.model.SupplementRequest;
 import org.example.model.TipDokumenta;
 import org.example.service.ApplicationDraft.Changes;
 import org.example.service.ApplicationDraft.Contact;
@@ -81,6 +83,68 @@ public class ApplicationService {
             return competitions.findByStatus(c, StatusKonkursa.OTVOREN).stream()
                     .filter(k -> DraftRules.open(k, now) && !unavailable.contains(k.getId())).toList();
         }, connections);
+    }
+
+    public List<SupplementRequest> supplementRequests(SessionUser actor) throws SQLException {
+        requireStudent(actor);
+        return AccountTransaction.runAuthorized(actor, c ->
+                new SupplementRequestDao().findForStudent(c, owner(c, actor).getId()), connections);
+    }
+
+    public record SupplementReplacement(StatusPrijave status, List<SupplementRequest> remaining) {
+        public SupplementReplacement {
+            remaining = List.copyOf(remaining);
+        }
+    }
+
+    /** Samo zamjenski PDF za neriješeni zahtjev, bez izmjene podataka podnesene prijave. */
+    public SupplementReplacement replaceSupplement(SessionUser actor, long documentId, Path source) throws SQLException {
+        requireStudent(actor);
+        if (documentId <= 0) throw new IllegalArgumentException("Odaberite dokument za dopunu.");
+        var requests = new SupplementRequestDao();
+        try (var files = new DraftFiles(folder, storage)) {
+            var cleanup = new R2Cleanup(connections, documents, audit, actor.id());
+            return AccountTransaction.execute(c -> {
+                long studentId = owner(c, actor).getId();
+                var replacement = requests.lockReplacement(c, studentId, documentId)
+                        .orElseThrow(() -> new IllegalArgumentException("Zahtjev za dopunu više nije dostupan. Osvježite prikaz."));
+                if (!SupplementRequestService.canRequest(StatusPrijave.DOPUNA_TRAZENA,
+                        replacement.competitionStatus(), replacement.deadline(), replacement.databaseNow())) {
+                    throw new IllegalArgumentException("Rok za dopunu je istekao ili konkurs više nije dostupan.");
+                }
+                if (replacement.version() >= 65535) {
+                    throw new IllegalArgumentException("Dostignut je najveći broj verzija ovog dokumenta.");
+                }
+                var requirement = documents.findRequirementById(c, replacement.requirementId())
+                        .orElseThrow(() -> new IllegalArgumentException("Zahtjev dokumenta nije pronađen."));
+                var stored = files.store(replacement.applicationId(), source, requirement.pdfLimitBytes());
+                long pdfId = documents.insertPdf(c, stored.original(), stored.safeName(), stored.key(), stored.size(),
+                        PdfValidation.MIME_TYPE, stored.hash(), actor.id());
+                var document = new ApplicationDocument(replacement.applicationId(), replacement.requirementId(),
+                        replacement.memberId(), pdfId);
+                document.setRedniBroj(replacement.number());
+                document.setVerzija(replacement.version() + 1);
+                long newId = documents.insert(c, document);
+                audit.log(c, actor.id(), "INSERT", "dokumenti_prijave", newId,
+                        "Dostavljena dopuna za dokument " + documentId + ", verzija " + document.getVerzija());
+
+                StatusPrijave status = StatusPrijave.DOPUNA_TRAZENA;
+                if (!requests.hasOutstanding(c, replacement.applicationId())) {
+                    if (!applications.updateStatus(c, replacement.applicationId(), status, StatusPrijave.U_PROVJERI)) {
+                        throw new IllegalArgumentException("Status prijave je u međuvremenu promijenjen.");
+                    }
+                    status = StatusPrijave.U_PROVJERI;
+                    audit.log(c, actor.id(), "STATUS_CHANGE", "prijave", replacement.applicationId(),
+                            "Sve zatražene dopune dostavljene (DOPUNA_TRAZENA -> U_PROVJERI)");
+                }
+                return new SupplementReplacement(status, requests.findForStudent(c, studentId));
+            }, actor, connections, outcome -> files.finish(outcome, cleanup));
+        } catch (SQLException error) {
+            if ("40001".equals(error.getSQLState()) || error.getErrorCode() == 1205) {
+                throw new IllegalArgumentException("Prijava je zauzeta ili promijenjena. Osvježite prikaz i pokušajte ponovo.", error);
+            }
+            throw KonkursSqlErrors.translate(error);
+        }
     }
 
     public ApplicationDraft open(SessionUser actor, long competitionId) throws SQLException {
