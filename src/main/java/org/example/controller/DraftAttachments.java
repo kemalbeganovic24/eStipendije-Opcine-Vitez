@@ -13,9 +13,10 @@ import javafx.stage.FileChooser;
 import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Slot;
 import org.example.model.HouseholdMember;
+import org.example.model.HouseholdMember.MemberStatus;
+import org.example.model.HouseholdMember.Relation;
 import org.example.model.RequiredDocument;
 import org.example.service.ApplicationDraft;
-import org.example.service.DraftRules;
 import org.example.service.PdfValidation;
 import org.example.util.DateTimes;
 
@@ -40,6 +41,9 @@ final class DraftAttachments {
     private final Label status;
     private final Map<Slot, Selection> uploads = new HashMap<>();
     private final Set<Slot> removals = new HashSet<>();
+    private final Set<Slot> mandatory = new HashSet<>();
+    private final Set<Slot> attached = new HashSet<>();
+    private final Label progress = label("", "field-label");
     private ApplicationDraft draft;
 
     DraftAttachments(VBox pane, Node screen, Label status) {
@@ -66,29 +70,74 @@ final class DraftAttachments {
 
     void display(long categoryId, ApplicationDraft.Studies studies, List<HouseholdMember> members) {
         pane.getChildren().clear();
-        var applicable = DraftRules.applicable(draft.requirements(), categoryId, studies, members);
+        mandatory.clear();
+        attached.clear();
+        var applicable = draft.applicable(categoryId, studies, members);
         Map<Slot, RequiredDocument> rows = new LinkedHashMap<>(applicable);
         // Prilozi iz ranijeg izbora ostaju vidljivi dok student izričito ne odluči šta s njima.
         draft.documents().keySet().forEach(slot -> rows.putIfAbsent(slot.first(), null));
         uploads.keySet().forEach(slot -> rows.putIfAbsent(slot.first(), null));
         if (rows.isEmpty()) {
             pane.getChildren().add(new Label("Za odabrane podatke nema traženih dokumenata."));
+            return;
         }
-        Map<Long, String> names = new HashMap<>();
-        members.forEach(member -> names.put(member.key(), member.name()));
+        progress.setText("");
+        pane.getChildren().add(progress);
+        Map<Long, HouseholdMember> people = new HashMap<>();
+        members.forEach(member -> people.put(member.key(), member));
+        var siblings = members.stream().filter(m -> m.relation() == Relation.BRAT || m.relation() == Relation.SESTRA)
+                .filter(m -> m.status() == MemberStatus.STUDENT_UCENIK).map(HouseholdMember::name).toList();
+        var firstAdditional = applicable.keySet().stream().filter(s -> s.requirementId() < 0).findFirst();
         rows.forEach((slot, requirement) -> {
+            if (firstAdditional.filter(slot::equals).isPresent()) {
+                pane.getChildren().add(label("Dodatni prilozi nacrta", "section-title"));
+                pane.getChildren().add(label("Oznake obaveznosti prate prijavni obrazac. Ovi prilozi se čuvaju "
+                        + "odvojeno od službenih zahtjeva konkursa.", "secondary"));
+            }
             VBox card = new VBox(8);
             card.getStyleClass().add("card");
             if (requirement == null) {
                 card.getChildren().add(label("Prilog više ne odgovara prijavi. Uklonite ga ili vratite prethodne podatke.", "error"));
             } else {
-                String title = draft.documentTypes().get(requirement.getTipDokumentaId());
-                String person = slot.memberKey() == null ? "Student" : names.get(slot.memberKey());
-                String size = "  ·  do " + sizeLabel(requirement.pdfLimitBytes()) + " po PDF-u";
-                card.getChildren().addAll(label(title, "section-title"), label(person + "  ·  "
-                        + (requirement.isObavezan() ? "Obavezno" : "Opcionalno") + size, "secondary"));
+                var type = draft.typeFor(slot, requirement);
+                var member = people.get(slot.memberKey());
+                String person = member == null ? "Student" : member.name();
+                boolean incomeProof = slot.incomeType() != null || member != null && !member.incomes().isEmpty()
+                        && ("DOKAZ_PRIMANJA".equals(type.sifra())
+                        || member.incomes().getFirst().type().proof().sifra().equals(type.sifra()));
+                boolean schoolProof = requirement.isUslovan() && "POTVRDA_SKOL".equals(type.sifra())
+                        && !siblings.isEmpty() && member == null;
+                boolean required = requirement.isObavezan() || schoolProof || incomeProof;
+                if (required) mandatory.add(slot);
+                Label badge = label(required ? "Obavezno" : requirement.isUslovan() ? "Uslovno" : "Opcionalno", "badge");
+                if (required) badge.getStyleClass().add("required");
+                badge.setMinWidth(Label.USE_PREF_SIZE);
+                Label title = label(incomeProof ? member.incomes().getFirst().type().proof().naziv() + " – " + person
+                        : type.naziv(), "section-title");
+                title.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(title, Priority.ALWAYS);
+                HBox heading = new HBox(10, title, badge);
+                heading.setAlignment(Pos.CENTER_LEFT);
+                card.getChildren().addAll(heading, label(person + "  ·  PDF do "
+                        + sizeLabel(requirement.pdfLimitBytes()) + " po datoteci", "secondary"));
+                if (schoolProof) {
+                    card.getChildren().add(label("Prema podacima iz koraka „Porodica” priložite potvrdu za: "
+                            + String.join(", ", siblings) + ".", "field-label"));
+                }
+                if (incomeProof) {
+                    card.getChildren().add(label("Mjesečni iznos: "
+                            + member.incomes().getFirst().amount().toPlainString().replace('.', ',') + " KM", "field-label"));
+                } else if (member != null && "DOKAZ_PRIMANJA".equals(type.sifra())) {
+                    String proof = switch (member.status()) {
+                        case ZAPOSLEN -> "Potvrda o prosječnoj plati za posljednja tri mjeseca.";
+                        case PENZIONER -> "Penzioni ček ili drugi dokaz o visini penzije.";
+                        case NEZAPOSLEN -> "Potvrda s biroa ili potvrda MIO/PIO za ostale nezaposlene punoljetne članove.";
+                        default -> null;
+                    };
+                    if (proof != null) card.getChildren().add(label(proof, "field-label"));
+                }
                 if (requirement.getNapomena() != null) {
-                    card.getChildren().add(label(requirement.getNapomena(), "secondary"));
+                    card.getChildren().add(label(requirement.getNapomena(), requirement.isUslovan() ? "field-label" : "secondary"));
                 }
             }
             VBox files = new VBox(8);
@@ -111,7 +160,16 @@ final class DraftAttachments {
             files.getChildren().add(fileRow(files, slot, requirement));
         }
         if (requirement != null) {
+            boolean hasFile = slots.stream().anyMatch(slot -> uploads.containsKey(slot)
+                    || !removals.contains(slot) && draft.documents().get(slot).integrity() != DraftDocument.Integrity.MISMATCH
+                    && draft.documents().get(slot).integrity() != DraftDocument.Integrity.UNAVAILABLE);
+            if (hasFile) attached.add(first);
+            else attached.remove(first);
+            long count = mandatory.stream().filter(attached::contains).count();
+            progress.setText("Obavezni prilozi s PDF-om: " + count + " od " + mandatory.size());
             Button add = new Button(slots.isEmpty() ? "Dodaj PDF" : "Dodaj još PDF-ova");
+            if (!hasFile) add.getStyleClass().add("primary");
+            add.setAccessibleText(add.getText() + " – " + draft.typeFor(first, requirement).naziv());
             add.setOnAction(event -> {
                 var selected = chooser().showOpenMultipleDialog(pane.getScene().getWindow());
                 if (selected != null && !selected.isEmpty()) {
@@ -120,14 +178,19 @@ final class DraftAttachments {
                     for (File file : selected) {
                         Slot slot;
                         do {
-                            slot = new Slot(first.requirementId(), first.memberKey(), number++);
+                            slot = new Slot(first.requirementId(), first.memberKey(), number++, first.incomeType());
                         } while (slots.contains(slot));
                         candidates.put(slot, file.toPath());
                     }
                     validateSelection(files, first, requirement, candidates);
                 }
             });
-            files.getChildren().add(add);
+            Label state = label(hasFile ? "PDF priložen" : mandatory.contains(first) ? "Nedostaje PDF" : "Bez priloga",
+                    hasFile ? "badge" : "secondary");
+            if (hasFile) state.getStyleClass().add("active");
+            HBox controls = new HBox(10, add, state);
+            controls.setAlignment(Pos.CENTER_LEFT);
+            files.getChildren().add(controls);
         }
     }
 

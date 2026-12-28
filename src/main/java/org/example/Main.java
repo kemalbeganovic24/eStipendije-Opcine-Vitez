@@ -16,7 +16,8 @@ public class Main extends Application {
     @Override
     public void start(Stage stage) throws Exception {
         SceneNavigator.init(stage);
-        InactivityMonitor.setOnTimeout(() -> Platform.runLater(SessionTimeout::expire));
+        InactivityMonitor.setOnTimeout(SessionTimeout::expire);
+        InactivityMonitor.observeWindows();
         stage.getIcons().add(new Image(Main.class.getResourceAsStream("/img/ikonalogo.png")));
         try {
             DataInitializer.ensureAdmin();

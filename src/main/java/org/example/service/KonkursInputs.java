@@ -22,6 +22,9 @@ public final class KonkursInputs {
     }
 
     public record Category(String naziv, String opis, String kvota, String minProsjek, boolean aktivna) {
+        public long parsedQuota() {
+            return KonkursValidation.integer(kvota, "Kvota za " + naziv, 1, 100_000);
+        }
     }
 
     /** kategorijaId je null kad kriterij vrijedi za cijeli konkurs. */

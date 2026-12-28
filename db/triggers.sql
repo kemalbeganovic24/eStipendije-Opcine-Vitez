@@ -694,6 +694,11 @@ END$$
 CREATE TRIGGER trg_kriterij_bu BEFORE UPDATE ON kriteriji_bodovanja FOR EACH ROW
 BEGIN
   CALL sp_provjeri_izvor_kriterija(NEW.izvor_sifra,NEW.tip_kriterija);
+  IF NEW.max_bodova < OLD.max_bodova AND EXISTS (
+    SELECT 1 FROM skale_kriterija WHERE kriterij_id=OLD.id AND bodovi>NEW.max_bodova
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Maksimalni bodovi ne mogu biti manji od bodova postojećeg intervala skale.';
+  END IF;
   IF EXISTS(SELECT 1 FROM bodovi_prijave WHERE kriterij_id=OLD.id) THEN
     IF NOT (
       NEW.aktivan=FALSE AND OLD.aktivan=TRUE

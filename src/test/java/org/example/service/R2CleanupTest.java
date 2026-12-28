@@ -4,6 +4,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.example.dao.AuditDao;
 import org.example.dao.DocumentDao;
+import org.example.model.ApplicationDocument;
+import org.example.model.HouseholdMember.IncomeType;
 import org.example.model.DraftDocument.Slot;
 import org.example.util.ConnectionProvider;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +54,78 @@ class R2CleanupTest {
     @AfterEach
     void close() throws SQLException {
         db.close();
+    }
+
+    @Test
+    void incomeFilesBelongOnlyToMatchingMembersAndIncomeTypes() throws Exception {
+        try (var sql = db.createStatement()) {
+            sql.execute("ALTER TABLE prijave ADD student_id BIGINT DEFAULT 3");
+            sql.execute("CREATE TABLE studenti(id BIGINT, korisnik_id BIGINT)");
+            sql.execute("INSERT INTO studenti VALUES (3,5)");
+            sql.execute("CREATE TABLE clanovi_domacinstva(id BIGINT, prijava_id BIGINT)");
+            sql.execute("INSERT INTO clanovi_domacinstva VALUES (11,7),(12,7),(13,8)");
+            sql.execute("CREATE TABLE primanja_clanova(clan_domacinstva_id BIGINT, vrsta_primanja VARCHAR)");
+            sql.execute("INSERT INTO primanja_clanova VALUES (11,'PLATA'),(12,'PLATA'),(13,'PLATA')");
+            sql.execute("""
+                    CREATE TABLE dokazi_primanja_nacrta(id BIGINT AUTO_INCREMENT PRIMARY KEY, prijava_id BIGINT,
+                    clan_domacinstva_id BIGINT, vrsta_primanja VARCHAR, redni_broj INT, verzija INT,
+                    pdf_datoteka_id BIGINT REFERENCES pdf_datoteke, kreiran_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
+                    """);
+            sql.execute("INSERT INTO pdf_datoteke VALUES (1,'one',5),(2,'two',5)");
+            sql.execute("ALTER TABLE pdf_datoteke ADD originalni_naziv VARCHAR DEFAULT 'proof.pdf'");
+            sql.execute("ALTER TABLE pdf_datoteke ADD velicina_bajta INT DEFAULT 100");
+            sql.execute("ALTER TABLE pdf_datoteke ADD sha256_hash VARCHAR DEFAULT 'abc'");
+        }
+        var first = new ApplicationDocument(7L, 0L, 11L, 1L);
+        assertThrows(SQLException.class, () -> documents.insertIncomeProof(db, first, IncomeType.PENZIJA, 5));
+        assertThrows(SQLException.class, () -> documents.insertIncomeProof(db,
+                new ApplicationDocument(7L, 0L, 13L, 1L), IncomeType.PLATA, 5));
+        documents.insertIncomeProof(db, first, IncomeType.PLATA, 5);
+        documents.insertIncomeProof(db, new ApplicationDocument(7L, 0L, 12L, 2L), IncomeType.PLATA, 5);
+        var proofs = documents.findIncomeProofs(db, 7);
+        assertEquals(2, proofs.size());
+        assertEquals(new Slot(0, 11L, 1, IncomeType.PLATA), proofs.getFirst().slot());
+        assertEquals(1, documents.removeDraftDocument(db, 7, proofs.getFirst().slot(), 5).size());
+        assertEquals(12L, documents.findIncomeProofs(db, 7).getFirst().slot().memberKey());
+    }
+
+    @Test
+    void extraAttachmentsKeepIndependentVersionsAndDoNotRemoveCips() throws Exception {
+        try (var sql = db.createStatement()) {
+            sql.execute("ALTER TABLE prijave ADD konkurs_id BIGINT DEFAULT 2");
+            sql.execute("ALTER TABLE prijave ADD student_id BIGINT DEFAULT 3");
+            sql.execute("CREATE TABLE studenti(id BIGINT, korisnik_id BIGINT)");
+            sql.execute("INSERT INTO studenti VALUES (3,5)");
+            sql.execute("CREATE TABLE dodatni_zahtjevi_nacrta(id BIGINT, konkurs_id BIGINT)");
+            sql.execute("INSERT INTO dodatni_zahtjevi_nacrta VALUES (1,2),(2,2),(3,4)");
+            sql.execute("""
+                    CREATE TABLE dodatni_prilozi_nacrta(id BIGINT AUTO_INCREMENT PRIMARY KEY, prijava_id BIGINT,
+                    zahtjev_dokumenta_id BIGINT, redni_broj INT, verzija INT, pdf_datoteka_id BIGINT REFERENCES pdf_datoteke,
+                    kreiran_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
+                    """);
+            sql.execute("INSERT INTO pdf_datoteke VALUES (1,'cips',5),(2,'first',5),(3,'second',5),(4,'third',5)");
+            sql.execute("INSERT INTO dokumenti_prijave VALUES (7,1,0,1,'NA_CEKANJU',1)");
+            sql.execute("ALTER TABLE pdf_datoteke ADD originalni_naziv VARCHAR DEFAULT 'doc.pdf'");
+            sql.execute("ALTER TABLE pdf_datoteke ADD velicina_bajta INT DEFAULT 100");
+            sql.execute("ALTER TABLE pdf_datoteke ADD sha256_hash VARCHAR DEFAULT 'abc'");
+        }
+        var first = new ApplicationDocument(7L, -1L, null, 2L);
+        assertThrows(SQLException.class, () -> documents.insertAdditional(db, first, 99));
+        assertThrows(SQLException.class, () ->
+                documents.insertAdditional(db, new ApplicationDocument(7L, -3L, null, 2L), 5));
+        documents.insertAdditional(db, first, 5);
+        var next = new ApplicationDocument(7L, -1L, null, 3L);
+        next.setVerzija(2);
+        documents.insertAdditional(db, next, 5);
+        documents.insertAdditional(db, new ApplicationDocument(7L, -2L, null, 4L), 5);
+        var saved = documents.findDraftDocuments(db, 7, true);
+        assertEquals(2, saved.size());
+        assertEquals(new Slot(-1, null), saved.getFirst().slot());
+        assertEquals(1, saved.getFirst().history().size());
+        assertEquals(2, documents.removeDraftDocument(db, 7, new Slot(-1, null), 5).size());
+        assertEquals(1, count("SELECT COUNT(*) FROM dokumenti_prijave"));
+        assertEquals(1, count("SELECT COUNT(*) FROM dodatni_prilozi_nacrta"));
+        assertEquals(2, count("SELECT COUNT(*) FROM pdf_datoteke"));
     }
 
     @Test

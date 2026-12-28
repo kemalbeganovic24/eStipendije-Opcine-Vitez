@@ -7,7 +7,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 
-/** Šifrarnici koji se samo čitaju: izvori bodovanja i tipovi dokumenata. */
+/** Šifrarnici izvora bodovanja i tipova dokumenata. */
 public final class ReferenceDao {
 
     public List<IzvorBodovanja> findScoringSources(Connection connection) throws SQLException {
@@ -20,5 +20,10 @@ public final class ReferenceDao {
     public List<TipDokumenta> findDocumentTypes(Connection connection) throws SQLException {
         return JdbcQueries.findAll(connection, "SELECT id, sifra, naziv FROM tipovi_dokumenata ORDER BY naziv",
                 row -> new TipDokumenta(row.getInt("id"), row.getString("sifra"), row.getString("naziv")));
+    }
+
+    public int insertDocumentType(Connection connection, String code, String name) throws SQLException {
+        return Math.toIntExact(JdbcQueries.insert(connection,
+                "INSERT INTO tipovi_dokumenata (sifra, naziv) VALUES (?, ?)", code, name));
     }
 }

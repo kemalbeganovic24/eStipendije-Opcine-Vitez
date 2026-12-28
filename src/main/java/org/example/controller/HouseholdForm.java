@@ -1,5 +1,6 @@
 package org.example.controller;
 
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -17,6 +18,7 @@ import org.example.model.HouseholdMember.MemberStatus;
 import org.example.model.HouseholdMember.Relation;
 import org.example.service.DraftRules;
 
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 
@@ -32,8 +34,11 @@ final class HouseholdForm extends VBox {
     private final ComboBox<Choice<MemberStatus>> status;
     private final VBox incomes = new VBox(8);
 
-    HouseholdForm(HouseholdMember member, Runnable remove) {
+    private final Runnable incomeChanged;
+
+    HouseholdForm(HouseholdMember member, Runnable remove, Runnable incomeChanged) {
         super(10);
+        this.incomeChanged = incomeChanged;
         key = member.key();
         applicant = member.applicant();
         getStyleClass().add("card");
@@ -59,9 +64,13 @@ final class HouseholdForm extends VBox {
             header.getChildren().add(delete);
         }
         Button add = new Button("Dodaj primanje");
+        add.disableProperty().bind(Bindings.isNotEmpty(incomes.getChildren()));
+        add.visibleProperty().bind(add.disabledProperty().not());
+        add.managedProperty().bind(add.visibleProperty());
         add.setOnAction(event -> {
             var row = new IncomeRow(null);
             incomes.getChildren().add(row);
+            incomeChanged.run();
             row.type.requestFocus();
         });
         for (Income income : member.incomes()) {
@@ -83,32 +92,45 @@ final class HouseholdForm extends VBox {
         return key;
     }
 
-    private final class IncomeRow extends VBox {
+    BigDecimal monthlyIncome() {
+        BigDecimal total = BigDecimal.ZERO;
+        for (var node : incomes.getChildren()) {
+            var amount = ((IncomeRow) node).read().amount();
+            if (amount != null) total = total.add(amount);
+        }
+        return total;
+    }
+
+    private final class IncomeRow extends HBox {
         private final ComboBox<Choice<IncomeType>> type;
-        private final TextField description = new TextField();
+        private final String originalDescription;
         private final TextField amount = new TextField();
 
         IncomeRow(Income income) {
             super(8);
+            setAlignment(Pos.BOTTOM_LEFT);
             getStyleClass().add("details");
             type = choice(List.of(IncomeType.values()), income == null ? null : income.type());
             amount.setPromptText("0,00");
+            originalDescription = income == null ? null : income.description();
             if (income != null) {
-                description.setText(income.description());
-                amount.setText(income.amount().toPlainString());
+                amount.setText(income.amount().toPlainString().replace('.', ','));
             }
-            Button delete = new Button("Ukloni primanje");
+            amount.textProperty().addListener((obs, old, next) -> incomeChanged.run());
+            Button delete = new Button("Ukloni");
+            delete.setAccessibleText("Ukloni primanje");
             delete.getStyleClass().add("danger");
-            delete.setOnAction(event -> incomes.getChildren().remove(this));
-            VBox note = field("Opis primanja", description);
-            HBox.setHgrow(note, Priority.ALWAYS);
-            HBox bottom = new HBox(10, note, delete);
-            bottom.setAlignment(Pos.BOTTOM_LEFT);
-            getChildren().addAll(row(field("Vrsta primanja *", type), field("Mjesečni iznos (KM) *", amount)), bottom);
+            delete.setOnAction(event -> {
+                incomes.getChildren().remove(this);
+                incomeChanged.run();
+            });
+            HBox fields = row(field("Vrsta primanja *", type), field("Mjesečni iznos (KM) *", amount));
+            HBox.setHgrow(fields, Priority.ALWAYS);
+            getChildren().addAll(fields, delete);
         }
 
         Income read() {
-            return new Income(value(type), description.getText(), DraftRules.decimal(amount.getText(), "Iznos"));
+            return new Income(value(type), originalDescription, DraftRules.decimal(amount.getText(), "Iznos"));
         }
     }
 

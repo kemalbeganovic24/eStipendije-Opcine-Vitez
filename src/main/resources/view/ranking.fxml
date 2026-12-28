@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.RankingController"
+            fitToWidth="true"
+            hbarPolicy="NEVER">
+
+    <VBox fx:id="screen" spacing="15">
+        <padding>
+            <Insets right="5" bottom="10"/>
+        </padding>
+
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Rang-liste" styleClass="page-title"/>
+            <Label fx:id="entryCount" text="0 stavki" styleClass="badge"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="viewButton" text="Pogledaj rang-listu" onAction="#onView" disable="true"/>
+            <Button fx:id="generateButton" text="Generiši novu verziju" styleClass="primary"
+                    onAction="#onGenerate" disable="true"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"/>
+
+        <VBox spacing="12" styleClass="card">
+            <Label text="Izbor liste" styleClass="title"/>
+            <HBox spacing="12" alignment="CENTER_LEFT">
+                <VBox spacing="5" HBox.hgrow="ALWAYS">
+                    <Label text="Konkurs"/>
+                    <ComboBox fx:id="competitionBox" promptText="Odaberite konkurs" maxWidth="Infinity"/>
+                </VBox>
+                <VBox spacing="5" HBox.hgrow="ALWAYS">
+                    <Label text="Kategorija"/>
+                    <ComboBox fx:id="categoryBox" promptText="Odaberite kategoriju" maxWidth="Infinity"/>
+                </VBox>
+                <VBox spacing="5" HBox.hgrow="ALWAYS">
+                    <Label text="Verzija liste"/>
+                    <ComboBox fx:id="versionBox" promptText="Nema generisanih lista" maxWidth="Infinity"/>
+                </VBox>
+            </HBox>
+            <HBox spacing="12" alignment="CENTER_LEFT">
+                <VBox spacing="5" HBox.hgrow="ALWAYS">
+                    <Label text="Status stipendije"/>
+                    <ComboBox fx:id="resultFilter" promptText="Svi" maxWidth="Infinity"/>
+                </VBox>
+                <VBox spacing="5" HBox.hgrow="ALWAYS">
+                    <Label text="Pretraga po imenu ili protokolu"/>
+                    <TextField fx:id="searchField" promptText="Ime, prezime ili broj protokola..."/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text=" "/>
+                    <Button text="Očisti filtere" onAction="#onClearFilters"/>
+                </VBox>
+            </HBox>
+        </VBox>
+
+        <TableView fx:id="table" prefHeight="440" minHeight="250" minWidth="750">
+            <placeholder>
+                <Label text="Odaberite kategoriju i verziju liste, ili generišite novu."/>
+            </placeholder>
+            <columns>
+                <TableColumn fx:id="positionColumn" text="Poz." prefWidth="60"/>
+                <TableColumn fx:id="nameColumn" text="Student" prefWidth="190"/>
+                <TableColumn fx:id="totalColumn" text="Bodovi" prefWidth="85"/>
+                <TableColumn fx:id="averageColumn" text="Prosjek" prefWidth="80"/>
+                <TableColumn fx:id="incomeColumn" text="Prihod po članu" prefWidth="125"/>
+                <TableColumn fx:id="yearColumn" text="God." prefWidth="60"/>
+                <TableColumn fx:id="resultColumn" text="Status" prefWidth="110"/>
+                <TableColumn fx:id="tieColumn" text="Izjednačenje" prefWidth="185"/>
+                <TableColumn fx:id="protocolColumn" text="Protokol" prefWidth="170"/>
+            </columns>
+        </TableView>
+    </VBox>
+</ScrollPane>
