@@ -23,6 +23,7 @@ import org.example.service.ScoringService;
 import org.example.service.DocumentPreview;
 import org.example.service.PdfValidation;
 import org.example.service.SupplementRequestService;
+import org.example.service.CommitteeWorkPolicy;
 import org.example.util.DateTimes;
 import org.example.util.ThemeManager;
 import org.example.util.Session;
@@ -135,8 +136,7 @@ public class ApplicationDetailsController {
         documentsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) ->
                 updateSupplementButton());
 
-        reviewActions.setVisible(actor.role() == Role.KOMISIJA);
-        reviewActions.setManaged(reviewActions.isVisible());
+        setReviewActionsAvailable(false);
         var selected = documentsTable.getSelectionModel().selectedItemProperty();
         var decisionDisabled = Bindings.createBooleanBinding(
                 () -> !canReviewDocuments.get() || !isPendingLatest(selected.get()),
@@ -277,6 +277,11 @@ public class ApplicationDetailsController {
                         opened.preview(), opened.firstPage(), previewService, selectedApplication);
             }
         });
+    }
+
+    private void setReviewActionsAvailable(boolean available) {
+        reviewActions.setVisible(available);
+        reviewActions.setManaged(available);
     }
 
     private void updateSupplementButton() {
@@ -476,6 +481,7 @@ public class ApplicationDetailsController {
         SessionUser actor = Session.getCurrentUser();
         long selectedId = applicationId;
         canReviewDocuments.set(false);
+        setReviewActionsAvailable(false);
         supplementAllowed = false;
         updateSupplementButton();
         reportButton.setDisable(true);
@@ -499,8 +505,10 @@ public class ApplicationDetailsController {
         Konkurs competition = details.competition();
         AuthUser account = details.candidateAccount();
         SessionUser actor = Session.getCurrentUser();
-        supplementAllowed = actor != null && actor.role() == Role.KOMISIJA
-                && details.canReviewDocuments()
+        boolean reviewPhase = actor != null && actor.role() == Role.KOMISIJA
+                && CommitteeWorkPolicy.canWrite(competition.getStatus());
+        setReviewActionsAvailable(reviewPhase);
+        supplementAllowed = reviewPhase && details.canReviewDocuments()
                 && SupplementRequestService.canRequest(application.getStatus(), competition.getStatus(),
                 competition.getRokDopune(), DateTimes.nowUtc());
         requestSupplementButton.setTooltip(new Tooltip(supplementAllowed
@@ -590,7 +598,7 @@ public class ApplicationDetailsController {
                 FXCollections.observableArrayList(details.documents())
         );
 
-        canReviewDocuments.set(details.canReviewDocuments());
+        canReviewDocuments.set(reviewPhase && details.canReviewDocuments());
         updateReviewInfo();
         updateSupplementButton();
 

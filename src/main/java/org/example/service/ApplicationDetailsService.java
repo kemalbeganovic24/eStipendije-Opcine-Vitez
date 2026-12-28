@@ -111,6 +111,7 @@ public class ApplicationDetailsService {
         return new ApplicationDetails(application, student, candidate, competition,
                 householdDao.findByApplication(connection, applicationId),
                 documentDao.findPreviewEntries(connection, applicationId),
-                actor.role() == Role.KOMISIJA && assignmentDao.lockDecisionAccess(connection, applicationId, actor.id()));
+                actor.role() == Role.KOMISIJA && CommitteeWorkPolicy.canWrite(competition.getStatus())
+                        && assignmentDao.lockDecisionAccess(connection, applicationId, actor.id()));
     }
 }

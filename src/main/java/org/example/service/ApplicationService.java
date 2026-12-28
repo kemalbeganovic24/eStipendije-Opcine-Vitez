@@ -108,8 +108,8 @@ public class ApplicationService {
                 long studentId = owner(c, actor).getId();
                 var replacement = requests.lockReplacement(c, studentId, documentId)
                         .orElseThrow(() -> new IllegalArgumentException("Zahtjev za dopunu više nije dostupan. Osvježite prikaz."));
-                if (!SupplementRequestService.canRequest(StatusPrijave.DOPUNA_TRAZENA,
-                        replacement.competitionStatus(), replacement.deadline(), replacement.databaseNow())) {
+                if (!SupplementRequestService.canReplace(replacement.competitionStatus(),
+                        replacement.deadline(), replacement.databaseNow())) {
                     throw new IllegalArgumentException("Rok za dopunu je istekao ili konkurs više nije dostupan.");
                 }
                 if (replacement.version() >= 65535) {

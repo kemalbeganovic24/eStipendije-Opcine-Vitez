@@ -6,11 +6,13 @@ import javafx.fxml.LoadException;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
 import org.example.model.*;
 import org.example.service.ApplicationDetailsService;
 import org.example.service.CommitteeCompetitionService;
 import org.example.service.ScoringService;
 import org.example.util.Session;
+import org.example.util.DateTimes;
 import org.example.util.ThemeManager;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.function.Executable;
@@ -100,12 +102,86 @@ class CommitteeCompetitionScreenIntegrationTest {
                 assertFalse(button.isManaged());
                 var service = scoring.constructed().getFirst();
                 when(service.view(actor, 1L)).thenReturn(new ScoringService.ScoreView(List.of(), true));
+                when(details.constructed().getFirst().getAssignedDetails(actor, 1L)).thenReturn(
+                        new ApplicationDetailsService.ApplicationDetails(app, new Student(),
+                                new AuthUser(candidate, Role.STUDENT), contest(10, StatusKonkursa.ZATVOREN),
+                                List.of(), List.of(), true));
                 controller.setApplicationId(1);
                 assertTrue(button.isVisible());
                 assertFalse(button.isDisabled());
                 when(service.view(actor, 1L)).thenReturn(new ScoringService.ScoreView(List.of(), false));
                 controller.setApplicationId(1);
                 assertFalse(button.isVisible());
+            }
+        });
+    }
+
+    @Test void documentActionsAreHiddenOnOpenAndAvailableOnlyForAuthorizedClosedCompetition() throws Exception {
+        fx(() -> {
+            login(Role.KOMISIJA);
+            var actor = Session.getCurrentUser();
+            var app = new Application(101L, 10L, 1L);
+            app.setId(1L);
+            app.setStatus(StatusPrijave.PODNESENA);
+            var candidate = new User(3, "Test", "Student", "student", null, null, true);
+            candidate.setId(101L);
+            var now = DateTimes.nowUtc();
+            var doc = new DocumentPreviewEntry(100L, "Potvrda", "potvrda.pdf", 1000L, 1, now,
+                    StatusDokumenta.NA_CEKANJU, null, true, null, null, null);
+            var open = contest(10, StatusKonkursa.OTVOREN);
+            open.setRokDopune(now.plusDays(1));
+            var closed = contest(10, StatusKonkursa.ZATVOREN);
+            closed.setRokDopune(now.plusDays(1));
+            try (var details = mockConstruction(ApplicationDetailsService.class, (service, context) ->
+                         // Even a stale positive permission must not expose actions on an open contest.
+                         when(service.getAssignedDetails(actor, 1L)).thenReturn(
+                                 new ApplicationDetailsService.ApplicationDetails(app, new Student(),
+                                         new AuthUser(candidate, Role.STUDENT), open, List.of(), List.of(doc), true)));
+                 var scoring = mockConstruction(ScoringService.class, (service, context) ->
+                         when(service.view(actor, 1L)).thenReturn(new ScoringService.ScoreView(List.of(), false)));
+                 var tasks = synchronousTasks()) {
+                var loader = new FXMLLoader(getClass().getResource("/view/application-details.fxml"));
+                loader.load();
+                ApplicationDetailsController controller = loader.getController();
+                var ns = loader.getNamespace();
+                var actions = (HBox) ns.get("reviewActions");
+                var approve = (Button) ns.get("approveDocumentButton");
+                var reject = (Button) ns.get("rejectDocumentButton");
+                var supplement = (Button) ns.get("requestSupplementButton");
+                var preview = (Button) ns.get("previewButton");
+                var table = (TableView<?>) ns.get("documentsTable");
+                assertFalse(actions.isVisible());
+                controller.setApplicationId(1);
+                table.getSelectionModel().select(0);
+                assertFalse(actions.isVisible());
+                assertFalse(actions.isManaged());
+                assertTrue(approve.isDisabled());
+                assertTrue(reject.isDisabled());
+                assertTrue(supplement.isDisabled());
+                assertFalse(preview.isDisabled());
+
+                var detailsService = details.constructed().getFirst();
+                when(detailsService.getAssignedDetails(actor, 1L)).thenReturn(
+                        new ApplicationDetailsService.ApplicationDetails(app, new Student(),
+                                new AuthUser(candidate, Role.STUDENT), closed, List.of(), List.of(doc), true));
+                controller.setApplicationId(1);
+                table.getSelectionModel().select(0);
+                assertTrue(actions.isVisible());
+                assertTrue(actions.isManaged());
+                assertFalse(approve.isDisabled());
+                assertFalse(reject.isDisabled());
+                assertFalse(supplement.isDisabled());
+                assertFalse(preview.isDisabled());
+
+                when(detailsService.getAssignedDetails(actor, 1L)).thenReturn(
+                        new ApplicationDetailsService.ApplicationDetails(app, new Student(),
+                                new AuthUser(candidate, Role.STUDENT), closed, List.of(), List.of(doc), false));
+                controller.setApplicationId(1);
+                table.getSelectionModel().select(0);
+                assertTrue(approve.isDisabled());
+                assertTrue(reject.isDisabled());
+                assertTrue(supplement.isDisabled());
+                assertFalse(preview.isDisabled());
             }
         });
     }

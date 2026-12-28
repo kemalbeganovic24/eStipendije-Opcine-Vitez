@@ -34,8 +34,20 @@ public final class SupplementRequestService {
                                      LocalDateTime deadline, LocalDateTime now) {
         return (application == StatusPrijave.PODNESENA || application == StatusPrijave.U_PROVJERI
                 || application == StatusPrijave.DOPUNA_TRAZENA)
-                && (competition == StatusKonkursa.OTVOREN || competition == StatusKonkursa.ZATVOREN)
-                && deadline != null && !now.isAfter(deadline);
+                && CommitteeWorkPolicy.canWrite(competition)
+                && withinDeadline(deadline, now);
+    }
+
+    /** Odvojeno pravilo za studenta: već zatražena dopuna ostaje dostupna do roka.
+     * Zabrana upisa komisiji na otvorenom konkursu ne ukida postojeće pravo studenta.
+     */
+    static boolean canReplace(StatusKonkursa competition, LocalDateTime deadline, LocalDateTime now) {
+        return (competition == StatusKonkursa.OTVOREN || competition == StatusKonkursa.ZATVOREN)
+                && withinDeadline(deadline, now);
+    }
+
+    private static boolean withinDeadline(LocalDateTime deadline, LocalDateTime now) {
+        return deadline != null && now != null && !now.isAfter(deadline);
     }
 
     public static String normalizeReason(String reason) {
@@ -61,7 +73,7 @@ public final class SupplementRequestService {
                         .orElseThrow(Authorization::accessDenied);
                 if (!canRequest(context.applicationStatus(), context.competitionStatus(),
                         context.deadline(), context.databaseNow())) {
-                    throw new IllegalArgumentException("Dopuna nije dostupna: provjerite status prijave, konkursa i rok dopune.");
+                    throw new IllegalArgumentException("Dopuna je dostupna komisiji samo na zatvorenom konkursu, za prijavu u odgovarajućoj fazi i do roka dopune.");
                 }
                 if (!documents.lockPendingLatestForReview(connection, applicationId, documentId)) {
                     throw new IllegalArgumentException("Dokument nije dostupan za dopunu. Odaberite posljednju verziju na čekanju i osvježite prikaz.");
