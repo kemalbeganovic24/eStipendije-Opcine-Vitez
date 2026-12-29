@@ -21,6 +21,7 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.example.dao.RankingDao.Row;
+import org.example.service.RankingExcel;
 import org.example.service.RankingPdf;
 import org.example.util.InactivityMonitor;
 import org.example.util.ThemeManager;
@@ -95,9 +96,11 @@ final class RankingWindow {
         Button download = new Button("Preuzmi PDF");
         download.getStyleClass().add("primary");
         download.setOnAction(event -> onDownload());
+        Button excel = new Button("Preuzmi Excel");
+        excel.setOnAction(event -> onDownloadExcel());
         Button close = new Button("Zatvori");
         close.setOnAction(event -> stage.close());
-        HBox actions = new HBox(10, message, new Region(), numberLabel, documentNumber, download, close);
+        HBox actions = new HBox(10, message, new Region(), numberLabel, documentNumber, download, excel, close);
         HBox.setHgrow(actions.getChildren().get(1), Priority.ALWAYS);
         actions.setAlignment(Pos.CENTER_LEFT);
 
@@ -110,6 +113,19 @@ final class RankingWindow {
     }
 
     private void onDownload() {
+        save("PDF dokument", ".pdf", "PDF", (path, number) -> RankingPdf.write(path, title, number, info, rows));
+    }
+
+    private void onDownloadExcel() {
+        save("Excel dokument", ".xlsx", "Excel", (path, number) -> RankingExcel.write(path, title, number, info, rows));
+    }
+
+    @FunctionalInterface
+    private interface Writer {
+        void write(java.nio.file.Path path, String number) throws Exception;
+    }
+
+    private void save(String filterName, String extension, String label, Writer writer) {
         String number = documentNumber.getText().strip();
         if (!number.isEmpty() && (!number.matches("[\\p{L}0-9][\\p{L}0-9 ./_-]*")
                 || number.codePoints().noneMatch(Character::isDigit))) {
@@ -119,19 +135,19 @@ final class RankingWindow {
         }
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Spremi rang-listu");
-        chooser.setInitialFileName(fileName);
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF dokument", "*.pdf"));
+        chooser.setInitialFileName(fileName.replaceAll("[.]pdf$", "") + extension);
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(filterName, "*" + extension));
         File target = chooser.showSaveDialog(stage);
         if (target == null) {
             return;
         }
         try {
-            File file = target.getName().toLowerCase().endsWith(".pdf") ? target
-                    : new File(target.getParentFile(), target.getName() + ".pdf");
-            RankingPdf.write(file.toPath(), title, documentNumber.getText(), info, rows);
-            AccountTask.success(message, "PDF je sačuvan: " + file.getName());
+            File file = target.getName().toLowerCase().endsWith(extension) ? target
+                    : new File(target.getParentFile(), target.getName() + extension);
+            writer.write(file.toPath(), number);
+            AccountTask.success(message, label + " je sačuvan: " + file.getName());
         } catch (Exception error) {
-            AccountTask.message(message, "PDF nije sačuvan. Provjerite lokaciju i pokušajte ponovo.", true);
+            AccountTask.message(message, label + " nije sačuvan. Provjerite lokaciju i pokušajte ponovo.", true);
         }
     }
 
