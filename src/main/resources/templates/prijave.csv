@@ -1,0 +1,4 @@
+﻿Ime;Prezime;JMBG;Datum rođenja;Korisničko ime;E-mail;Ime roditelja;Telefon;Adresa;Mjesto;Općina;Univerzitet;Fakultet;Smjer;Ciklus;Godina studija;Prosjek
+Ena;Primjer;0403004001017;2004-03-04;test.ena47;ena47@example.invalid;Aida;060 000 4701;Probna ulica 1;Vitez;Vitez;Univerzitet u Zenici;Politehnički fakultet;Softversko inženjerstvo;I;2;9,45
+Adnan;Ogledni;1707003001024;2003-07-17;test.adnan47;adnan47@example.invalid;Mahir;060 000 4702;Probna ulica 2;Vitez;Vitez;Univerzitet u Sarajevu;Elektrotehnički fakultet;Računarstvo i informatika;I;3;9,20
+Lana;Testić;0212002001036;2002-12-02;test.lana47;lana47@example.invalid;Ivana;060 000 4703;Probna ulica 3;Vitez;Vitez;Sveučilište u Mostaru;Ekonomski fakultet;Financije;II;1;9,65

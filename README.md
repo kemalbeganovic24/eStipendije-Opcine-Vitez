@@ -466,6 +466,23 @@ pada ako Surefire ne pronađe nijedan test.
 
 Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
 
+**Uvoz prijava iz CSV-a i Excela (VES-47)**
+
+1. Kao administrator otvorite **Lista prijava → Uvezi prijave**. Odaberite otvoreni konkurs i aktivnu kategoriju za cijelu datoteku.
+2. Spremite [Excel predložak](src/main/resources/templates/prijave.xlsx) ili [CSV predložak](src/main/resources/templates/prijave.csv). Oba sadrže ista tri izmišljena kandidata. Za vlastitu probu zamijenite primjere i zadržite zaglavlja i redoslijed kolona.
+3. Kliknite **Odaberi datoteku** i pregledajte kandidate, prosjeke i oznake novih i postojećih računa. Tek nakon potvrde **Uvezi nacrte** aplikacija sprema prijave i prikazuje ih u listi.
+4. Za pristup novom studentskom računu otvorite **Korisnici → Resetiraj lozinku** i postavite pojedinačnu lozinku. Lozinke se ne unose u tabelu. Student dopunjava kućnu listu, prilaže obavezne dokumente i podnosi prijavu. Broj protokola dobija tek pri podnošenju.
+
+Koristite jednu radnu stranicu u formatu XLSX ili XLS, ili CSV u UTF-8 kodiranju s razdjelnikom `;` ili `,`. Datoteka može imati do 5 MB i 500 prijava. Unesite vrijednosti bez formula. JMBG i telefon u Excelu čuvajte kao tekst zbog početnih nula. Datum rođenja može biti Excel datum, `dd.MM.gggg.` ili `gggg-MM-dd`. Za prosjek koristite decimalni zarez ili tačku.
+
+Za poznati JMBG moraju se podudarati ime, prezime, datum rođenja, korisničko ime i e-mail aktivnog studenta. Aplikacija zadržava postojeći profil i njegove kontakte, a podatke o studiju iz tabele sprema u novi nacrt. Duplikat na istom konkursu ili neispravan red zaustavlja cijeli uvoz. Ispravite označeni red pa ponovo odaberite datoteku.
+
+Testovi čitanja predložaka dio su redovnog builda. Za provjeru upisa koristite samo zasebnu lokalnu bazu sa svježim demo podacima i postavkama opisanim ispod za VES-46. Test sprema probne prijave.
+
+```powershell
+.\mvnw.cmd "-Dtest=ApplicationImportIntegrationTest" "-Dtest.excluded.groups=" test
+```
+
 **Jedna prijava po JMBG-u i konkursu (VES-46)**
 
 Student može nastaviti uređivati svoj nacrt i promijeniti kategoriju. Nakon podnošenja ne može kreirati drugu prijavu na isti konkurs, čak ni u drugoj kategoriji. Na drugi konkurs može se prijaviti s istim JMBG-om.

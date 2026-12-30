@@ -38,6 +38,10 @@ public class StudentDao {
         }
     }
 
+    public Optional<Student> findByJmbg(Connection connection, String jmbg) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT * FROM studenti WHERE jmbg = ?", StudentDao::map, jmbg);
+    }
+
     public void update(Connection connection, long userId, Student student) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "UPDATE studenti SET " + DETAILS + " WHERE korisnik_id = ?")) {

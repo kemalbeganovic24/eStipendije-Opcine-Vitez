@@ -25,6 +25,8 @@ import org.example.model.StatusKonkursa;
 import org.example.model.Student;
 import org.example.model.User;
 import org.example.service.ApplicationDraft;
+import org.example.service.ApplicationImportService;
+import org.example.service.ApplicationListService;
 import org.example.service.ApplicationService;
 import org.example.service.AssignmentDistributionService;
 import org.example.service.KonkursInputs;
@@ -154,6 +156,75 @@ class CompetitionsScreenIntegrationTest {
             Consumer<Object> success = invocation.getArgument(3);
             success.accept(operation.call());
             return null;
+        });
+    }
+
+    @Test
+    void onlyAdminCanPreviewAndConfirmImportFromApplicationsList(@TempDir Path folder) throws Exception {
+        fx(() -> {
+            var user = new User(1, "Test", "Admin", "test.admin", null, null, true);
+            user.setId(1L);
+            Session.setCurrentUser(new AuthUser(user, Role.ADMIN));
+            var actor = Session.getCurrentUser();
+            var target = new ApplicationImportService.Target(1, 2, "Konkurs", "Kategorija");
+            var preview = mock(ApplicationImportService.Preview.class);
+            when(preview.rows()).thenReturn(List.of(new ApplicationImportService.Row(2, "Test Student", "test.student",
+                    "Fakultet", new BigDecimal("9.20"), true)));
+            var path = folder.resolve("prijave.xlsx");
+            var owner = new javafx.stage.Stage();
+            try (var lists = mockConstruction(ApplicationListService.class);
+                 var competitions = mockConstruction(KonkursService.class);
+                 var imports = mockConstruction(ApplicationImportService.class, (service, context) -> {
+                     when(service.targets(actor)).thenReturn(List.of(target));
+                     when(service.preview(actor, target, path)).thenReturn(preview);
+                     when(service.save(actor, preview)).thenReturn(new ApplicationImportService.Result(1, 1));
+                 });
+                 var files = mockConstruction(FileChooser.class, (file, context) -> {
+                     when(file.getExtensionFilters()).thenReturn(javafx.collections.FXCollections.observableArrayList());
+                     when(file.showSaveDialog(any())).thenReturn(path.toFile());
+                     when(file.showOpenDialog(any())).thenReturn(path.toFile());
+                 });
+                 var tasks = synchronousTasks()) {
+                var resource = getClass().getResource("/view/applications-list.fxml");
+                var loader = new FXMLLoader(resource);
+                owner.setScene(new Scene(loader.load(), 960, 700));
+                owner.show();
+                Button open = (Button) loader.getNamespace().get("importButton");
+                assertTrue(open.isVisible());
+                var interact = new FutureTask<Void>(() -> {
+                    var window = Window.getWindows().getLast();
+                    try {
+                        var root = window.getScene().getRoot();
+                        var save = button(root, "Uvezi nacrte");
+                        assertTrue(save.isDisabled());
+                        button(root, "Excel predložak").fire();
+                        assertTrue(Files.size(path) > 0);
+                        button(root, "Odaberi datoteku").fire();
+                        assertEquals(1, ((TableView<?>) root.lookup(".table-view")).getItems().size());
+                        assertFalse(save.isDisabled());
+                        verify(imports.constructed().getFirst(), never()).save(any(), any());
+                        save.fire();
+                    } finally {
+                        window.hide();
+                    }
+                    return null;
+                });
+                Platform.runLater(interact);
+                open.fire();
+                assertTrue(interact.isDone());
+                interact.get();
+                verify(imports.constructed().getFirst()).save(actor, preview);
+                assertTrue(((Label) loader.getNamespace().get("statusMessage")).getText().contains("Uvezeno nacrta: 1"));
+
+                Session.setCurrentUser(new AuthUser(user, Role.KOMISIJA));
+                var committee = new FXMLLoader(resource);
+                committee.load();
+                var hidden = (Button) committee.getNamespace().get("importButton");
+                assertFalse(hidden.isVisible());
+                assertFalse(hidden.isManaged());
+            } finally {
+                owner.hide();
+            }
         });
     }
 
