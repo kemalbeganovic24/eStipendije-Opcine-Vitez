@@ -493,7 +493,8 @@ public class KonkursService {
             if (!KonkursStatusRules.isCommitteeEditable(status)) {
                 throw new IllegalArgumentException("Komisija se više ne može mijenjati za ovaj konkurs.");
             }
-            if (status != StatusKonkursa.NACRT && committee.countActive(connection, competitionId) <= 1) {
+            if (status != StatusKonkursa.NACRT && committee.lockActiveReviewers(connection, competitionId)
+                    .stream().noneMatch(member -> member.id() != userId)) {
                 throw new IllegalArgumentException("Otvoreni konkurs mora imati najmanje jednog člana komisije.");
             }
             boolean removed = status == StatusKonkursa.NACRT
