@@ -8,6 +8,8 @@ import org.example.model.User;
 import org.example.util.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -38,6 +40,19 @@ class ApplicationListServiceTest {
         assertThrows(NullPointerException.class, () ->
                 service.findFiltered(null, null, null, "")
         );
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void importRequiresCurrentAdminBeforeReadingAnyFileOrOpeningConnection(Role role) {
+        var imports = new ApplicationImportService(() -> {
+            throw new AssertionError("Nedozvoljen pristup bazi");
+        });
+        var actor = login(role);
+        if (role == Role.ADMIN) Session.clear();
+        assertThrows(SecurityException.class, () -> imports.targets(actor));
+        assertThrows(SecurityException.class, () -> imports.preview(actor, null, null));
+        assertThrows(SecurityException.class, () -> imports.save(actor, null));
     }
 
     @Test

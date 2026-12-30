@@ -3,6 +3,7 @@ package org.example.controller;
 
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -17,6 +18,7 @@ import org.example.model.Role;
 import org.example.model.SessionUser;
 import org.example.model.StatusPrijave;
 import org.example.service.ApplicationListService;
+import org.example.service.ApplicationImportService;
 import org.example.service.KonkursService;
 import org.example.util.Session;
 
@@ -32,6 +34,7 @@ public class ApplicationsListController {
     @FXML private Label applicationCount;
     @FXML private Label listTitle;
     @FXML private Label statusMessage;
+    @FXML private Button importButton;
 
     @FXML private ComboBox<CompetitionChoice> competitionFilter;
     @FXML private ComboBox<StatusPrijave> statusFilter;
@@ -80,6 +83,8 @@ public class ApplicationsListController {
         }
 
         if (actor.role() == Role.KOMISIJA) listTitle.setText("Dodijeljene prijave");
+        importButton.setVisible(actor.role() == Role.ADMIN);
+        importButton.setManaged(actor.role() == Role.ADMIN);
         configureTable();
         configureFilters();
         loadInitialData();
@@ -217,6 +222,10 @@ public class ApplicationsListController {
     }
 
     private void loadApplications() {
+        loadApplications(null);
+    }
+
+    private void loadApplications(String notice) {
 
         SessionUser actor = Session.getCurrentUser();
 
@@ -236,8 +245,32 @@ public class ApplicationsListController {
                 () -> actor.role() == Role.KOMISIJA
                         ? applicationService.findAssignedFiltered(actor, competitionId, status, search)
                         : applicationService.findFiltered(actor, competitionId, status, search),
-                this::populateApplications
+                applications -> {
+                    populateApplications(applications);
+                    if (notice != null) AccountTask.success(statusMessage, notice);
+                }
         );
+    }
+
+    @FXML
+    private void onImport() {
+        SessionUser actor = Session.getCurrentUser();
+        if (actor == null || actor.role() != Role.ADMIN) throw new SecurityException("Uvoz je dostupan administratoru.");
+        var service = new ApplicationImportService();
+        var filter = competitionFilter.getValue();
+        AccountTask.run(screen, statusMessage, () -> service.targets(actor), targets ->
+                new ApplicationImportDialog(actor, service).show(screen.getScene().getWindow(), targets,
+                        filter == null ? null : filter.id(), (target, result) -> {
+                            updatingFilters = true;
+                            competitionNames.put(target.competitionId(), target.competition());
+                            competitionFilter.setValue(new CompetitionChoice(target.competitionId(), target.competition()));
+                            statusFilter.setValue(StatusPrijave.DRAFT);
+                            searchField.clear();
+                            updatingFilters = false;
+                            loadApplications("Uvezeno nacrta: " + result.imported() + ". Novih računa: "
+                                    + result.newAccounts() + "." + (result.newAccounts() == 0 ? ""
+                                    : " Za nove račune postavite lozinke u upravljanju korisnicima."));
+                        }));
     }
 
     private void populateApplications(List<Application> applications) {

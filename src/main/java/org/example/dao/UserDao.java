@@ -59,6 +59,11 @@ public class UserDao {
         return JdbcQueries.findOne(connection, "SELECT " + COLUMNS + FROM + " WHERE u.id = ?", this::map, id);
     }
 
+    public boolean usernameOrEmailExists(Connection connection, String username, String email) throws SQLException {
+        return JdbcQueries.findOne(connection, "SELECT id FROM korisnici WHERE korisnicko_ime = ? OR email = ? LIMIT 1",
+                row -> row.getLong(1), username, email).isPresent();
+    }
+
 
     public List<AuthUser> findAll(Connection connection) throws SQLException {
         String sql = "SELECT " + COLUMNS + FROM

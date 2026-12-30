@@ -312,12 +312,7 @@ public class ApplicationService {
             audit.log(c, actor.id(), "UPDATE", "studenti", student.getId(), "Ažuriran kontakt iz nacrta prijave");
         }
         app.setKategorijaId(input.categoryId());
-        app.setUniverzitetSnapshot(studies.university());
-        app.setFakultetSnapshot(studies.faculty());
-        app.setSmjerSnapshot(studies.program());
-        app.setCiklusStudijaSnapshot(studies.cycle());
-        app.setGodinaStudijaSnapshot(studies.year());
-        app.setProsjekOcjenaSnapshot(studies.average());
+        studies.applyTo(app);
         boolean creating = app.getId() == null;
         if (creating) {
             try {

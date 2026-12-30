@@ -99,6 +99,15 @@ public record ApplicationDraft(Student student, Application application, List<Ka
                           Integer year, BigDecimal average) {
         public static final int MAX_YEAR = 6;
 
+        void applyTo(Application app) {
+            app.setUniverzitetSnapshot(university);
+            app.setFakultetSnapshot(faculty);
+            app.setSmjerSnapshot(program);
+            app.setCiklusStudijaSnapshot(cycle);
+            app.setGodinaStudijaSnapshot(year);
+            app.setProsjekOcjenaSnapshot(average);
+        }
+
         public Studies validated() {
             String universityName = AccountValidation.textWithLetters(university, "Univerzitet", 255, true);
             String facultyName = AccountValidation.textWithLetters(faculty, "Fakultet", 255, true);

@@ -27,6 +27,9 @@
 
             <Region HBox.hgrow="ALWAYS"/>
 
+            <Button fx:id="importButton" text="Uvezi prijave"
+                    onAction="#onImport" visible="false" managed="false"/>
+
             <Button text="Osvježi"
                     styleClass="primary"
                     onAction="#onRefresh"/>
