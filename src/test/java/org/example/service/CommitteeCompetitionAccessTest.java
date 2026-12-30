@@ -1,5 +1,6 @@
 package org.example.service;
 
+import org.example.dao.ScoreDao;
 import org.example.model.*;
 import org.example.util.Session;
 import org.junit.jupiter.api.*;
@@ -87,27 +88,36 @@ class CommitteeCompetitionAccessTest {
         execute("""
                 CREATE TABLE kriteriji_bodovanja(id BIGINT PRIMARY KEY, konkurs_id BIGINT, kategorija_id BIGINT,
                     naziv VARCHAR(100), opis VARCHAR(255), tip_kriterija VARCHAR(30), izvor_sifra VARCHAR(45),
-                    koeficijent DECIMAL(10,2), fiksni_bodovi DECIMAL(8,2), max_bodova DECIMAL(8,2),
+                    koeficijent DECIMAL(12,4), fiksni_bodovi DECIMAL(8,2), max_bodova DECIMAL(8,2),
                     aktivan BOOLEAN, kreiran_at TIMESTAMP, azuriran_at TIMESTAMP)
                 """);
         execute("""
                 INSERT INTO kriteriji_bodovanja(id,konkurs_id,kategorija_id,naziv,tip_kriterija,izvor_sifra,koeficijent,max_bodova,aktivan)
                 VALUES (1,20,200,'Prosjek','FORMULA','PROSJEK_OCJENA',2,20,TRUE)
                 """);
-        execute("CREATE TABLE skale_kriterija(id BIGINT, kriterij_id BIGINT, od_vrijednost DECIMAL, do_vrijednost DECIMAL, bodovi DECIMAL)");
+        execute("""
+                CREATE TABLE skale_kriterija(id BIGINT, kriterij_id BIGINT,
+                    od_vrijednost DECIMAL(14,4), do_vrijednost DECIMAL(14,4), bodovi DECIMAL(8,2))
+                """);
         execute("CREATE TABLE zahtjevi_dokumenata(id BIGINT, konkurs_id BIGINT)");
         execute("CREATE TABLE izvori_bodovanja(sifra VARCHAR(45), naziv VARCHAR(100), tip_vrijednosti VARCHAR(12), nacin_dobavljanja VARCHAR(12))");
         execute("INSERT INTO izvori_bodovanja VALUES ('PROSJEK_OCJENA','Prosjek','BROJ','SISTEM')");
         execute("CREATE TABLE tipovi_dokumenata(id INT, sifra VARCHAR(45), naziv VARCHAR(100))");
-        execute("CREATE TABLE clanovi_domacinstva(id BIGINT, prijava_id BIGINT, je_podnosilac BOOLEAN)");
-        execute("CREATE TABLE primanja_clanova(id BIGINT, clan_domacinstva_id BIGINT)");
         execute("""
-                CREATE TABLE cinjenice_prijave(prijava_id BIGINT, izvor_sifra VARCHAR(45), vrijednost_broj DECIMAL,
+                CREATE TABLE clanovi_domacinstva(id BIGINT, prijava_id BIGINT, ime_prezime VARCHAR(100),
+                    srodstvo VARCHAR(30), godina_rodjenja INT, status_clana VARCHAR(30), je_podnosilac BOOLEAN)
+                """);
+        execute("""
+                CREATE TABLE primanja_clanova(id BIGINT, clan_domacinstva_id BIGINT,
+                    vrsta_primanja VARCHAR(30), opis VARCHAR(255), mjesecni_iznos DECIMAL(12,2))
+                """);
+        execute("""
+                CREATE TABLE cinjenice_prijave(prijava_id BIGINT, izvor_sifra VARCHAR(45), vrijednost_broj DECIMAL(14,4),
                     vrijednost_bool BOOLEAN, vrijednost_tekst VARCHAR(255), verifikovano BOOLEAN)
                 """);
         execute("""
                 CREATE TABLE bodovi_prijave(id BIGINT AUTO_INCREMENT PRIMARY KEY, prijava_id BIGINT, kriterij_id BIGINT,
-                    ulazna_vrijednost DECIMAL(10,2), automatski_bodovi DECIMAL(8,2), korigovani_bodovi DECIMAL(8,2),
+                    ulazna_vrijednost DECIMAL(14,4), automatski_bodovi DECIMAL(8,2), korigovani_bodovi DECIMAL(8,2),
                     konacni_bodovi DECIMAL(8,2), je_rucno_korigovano BOOLEAN DEFAULT FALSE,
                     obrazlozenje_korekcije VARCHAR(255), korigovao_korisnik_id BIGINT, korigovano_at TIMESTAMP,
                     kreiran_at TIMESTAMP, azuriran_at TIMESTAMP, UNIQUE(prijava_id,kriterij_id))
@@ -174,6 +184,108 @@ class CommitteeCompetitionAccessTest {
         assertFalse(scores.view(actor, 4).canCalculate());
         assertThrows(SecurityException.class, () -> scores.calculate(actor, 4));
         assertEquals(1, count("bodovi_prijave"));
+    }
+
+    @Test void scoringUsesOnlyActiveSharedAndMatchingCategoryCriteriaOfThisCompetition() throws SQLException {
+        var actor = login(7, Role.KOMISIJA);
+        execute("INSERT INTO kategorije_stipendija VALUES (201,20,'C',NULL,2,8,TRUE)");
+        execute("""
+                INSERT INTO kriteriji_bodovanja(id,konkurs_id,kategorija_id,naziv,tip_kriterija,
+                    izvor_sifra,koeficijent,max_bodova,aktivan) VALUES
+                (2,20,NULL,'Godina','FORMULA','GODINA_STUDIJA',2,10,TRUE),
+                (3,20,201,'Druga kategorija','FORMULA','PROSJEK_OCJENA',1,10,TRUE),
+                (4,20,200,'Neaktivan','FORMULA','PROSJEK_OCJENA',1,10,FALSE),
+                (5,10,NULL,'Drugi konkurs','FORMULA','PROSJEK_OCJENA',1,10,TRUE)
+                """);
+
+        var items = scores.calculate(actor, 2);
+        assertEquals(List.of(1L, 2L), items.stream().map(ScoreItem::getKriterijId).toList());
+        assertNull(items.getLast().getUlaznaVrijednost());
+        assertEquals(new BigDecimal("0.00"), items.getLast().getKonacniBodovi());
+
+        execute("UPDATE prijave SET godina_studija_snapshot=6 WHERE id=2");
+        var updated = scores.calculate(actor, 2);
+        assertEquals(new BigDecimal("10.00"), updated.getLast().getKonacniBodovi());
+        assertEquals(new BigDecimal("28.00"), ScoringService.total(updated));
+        assertEquals(2, count("bodovi_prijave"));
+    }
+
+    @Test void onlyVerifiedFactsOfThisApplicationEarnPoints() throws SQLException {
+        var actor = login(7, Role.KOMISIJA);
+        execute("""
+                INSERT INTO kriteriji_bodovanja(id,konkurs_id,kategorija_id,naziv,tip_kriterija,
+                    izvor_sifra,koeficijent,fiksni_bodovi,max_bodova,aktivan) VALUES
+                (2,20,200,'Status','DA_NE','BORACKA_KATEGORIJA',NULL,12.50,15,TRUE),
+                (3,20,200,'Nagrade','FORMULA','NAGRADE',1.2345,NULL,10,TRUE)
+                """);
+        execute("""
+                INSERT INTO cinjenice_prijave VALUES
+                (3,'BORACKA_KATEGORIJA',NULL,TRUE,NULL,TRUE),
+                (2,'NAGRADE',2,NULL,NULL,FALSE)
+                """);
+        var unverified = scores.calculate(actor, 2);
+        assertEquals(new BigDecimal("18.00"), ScoringService.total(unverified));
+        assertNull(unverified.getLast().getUlaznaVrijednost());
+
+        execute("INSERT INTO cinjenice_prijave VALUES (2,'BORACKA_KATEGORIJA',NULL,TRUE,NULL,TRUE)");
+        execute("UPDATE cinjenice_prijave SET verifikovano=TRUE WHERE prijava_id=2 AND izvor_sifra='NAGRADE'");
+        var verified = scores.calculate(actor, 2);
+        assertEquals(new BigDecimal("12.50"), verified.get(1).getKonacniBodovi());
+        assertEquals(new BigDecimal("2.47"), verified.getLast().getKonacniBodovi());
+        assertEquals(new BigDecimal("32.97"), ScoringService.total(verified));
+    }
+
+    @Test void incomeScaleDistinguishesMissingHouseholdFromZeroAndUsesRoundedIncomePerMember() throws SQLException {
+        var actor = login(7, Role.KOMISIJA);
+        execute("""
+                INSERT INTO kriteriji_bodovanja(id,konkurs_id,kategorija_id,naziv,tip_kriterija,
+                    izvor_sifra,koeficijent,max_bodova,aktivan) VALUES
+                (2,20,200,'Članovi','FORMULA','BROJ_CLANOVA',1,10,TRUE),
+                (3,20,200,'Prihod','SKALA','PRIHOD_PO_CLANU',NULL,30,TRUE)
+                """);
+        execute("INSERT INTO skale_kriterija VALUES (1,3,0,300,30),(2,3,300.0001,600,20)");
+        var missing = scores.calculate(actor, 2).getLast();
+        assertNull(missing.getUlaznaVrijednost());
+        assertEquals(new BigDecimal("0.00"), missing.getKonacniBodovi());
+
+        execute("""
+                INSERT INTO clanovi_domacinstva VALUES
+                (1,2,'Student','STUDENT',2004,'STUDENT_UCENIK',TRUE),
+                (2,2,'Majka','MAJKA',1980,'ZAPOSLEN',FALSE)
+                """);
+        var noIncome = scores.calculate(actor, 2);
+        assertEquals(new BigDecimal("2.00"), noIncome.get(1).getKonacniBodovi());
+        assertEquals(new BigDecimal("0.0000"), noIncome.getLast().getUlaznaVrijednost());
+        assertEquals(new BigDecimal("30.00"), noIncome.getLast().getKonacniBodovi());
+
+        execute("INSERT INTO primanja_clanova VALUES (1,2,'PLATA',NULL,600.01)");
+        var paid = scores.calculate(actor, 2).getLast();
+        assertEquals(new BigDecimal("300.0100"), paid.getUlaznaVrijednost());
+        assertEquals(new BigDecimal("20.00"), paid.getKonacniBodovi());
+    }
+
+    @Test void recalculationUpdatesAutomaticScoreButTotalsKeepTheManualCorrection() throws SQLException {
+        var actor = login(7, Role.KOMISIJA);
+        execute("""
+                INSERT INTO kriteriji_bodovanja(id,konkurs_id,kategorija_id,naziv,tip_kriterija,
+                    izvor_sifra,koeficijent,max_bodova,aktivan)
+                VALUES (2,20,200,'Nagrade','FORMULA','NAGRADE',2,10,TRUE)
+                """);
+        execute("INSERT INTO cinjenice_prijave VALUES (2,'NAGRADE',2,NULL,NULL,TRUE)");
+        var initial = scores.calculate(actor, 2).getLast();
+        assertEquals(new BigDecimal("4.00"), initial.getKonacniBodovi());
+        var correction = new BigDecimal("3.25");
+        assertTrue(new ScoreDao().correct(database, initial.getId(), correction, "Provjera dokaza", actor.id()));
+
+        execute("UPDATE cinjenice_prijave SET vrijednost_broj=3 WHERE prijava_id=2 AND izvor_sifra='NAGRADE'");
+        var items = scores.calculate(actor, 2);
+        var corrected = items.getLast();
+        assertEquals(initial.getId(), corrected.getId());
+        assertEquals(new BigDecimal("6.00"), corrected.getAutomatskiBodovi());
+        assertTrue(corrected.isJeRucnoKorigovano());
+        assertEquals(correction, corrected.getKonacniBodovi());
+        assertEquals(new BigDecimal("21.25"), ScoringService.total(items));
+        assertEquals(new BigDecimal("21.25"), ScoringService.totalOf(scores.lines(actor, 2)));
     }
 
     @Test void changedPhaseOrRevokedAssignmentIsRecheckedOnWrite() throws SQLException {
