@@ -155,6 +155,34 @@ class DaoIntegrationTest {
     }
 
     @Test
+    void auditSearchReturnsSnapshotAndJsonForMatchingEventOnMysql() throws SQLException {
+        long admin = insertUser("audit157", Role.ADMIN);
+        var event = new AuditLog(admin, null, AkcijaAuditLog.UPDATE, "zahtjevi_dokumenata", 42L);
+        event.setStaraVrijednost("{\"aktivan\":false}");
+        event.setNovaVrijednost("{\"aktivan\":true}");
+        event.setOpis("Aktiviran zahtjev");
+        event.setIpAdresa("127.0.0.1");
+        long id = audit.insert(connection, event);
+        var saved = audit.findById(connection, id).orElseThrow();
+        audit.log(connection, admin, "UPDATE", "zahtjeviXdokumenata", 43L, "Drugi entitet");
+
+        var filter = new AuditLogDao.Filter("UPDATE", "vi_dok", "audit157", saved.getVrijemeAkcije(), null);
+        var rows = new AuditLogDao().find(connection, filter, 500);
+        assertEquals(1, rows.size());
+        var row = rows.getFirst();
+        assertEquals(id, row.id());
+        assertEquals(saved.getVrijemeAkcije(), row.time());
+        assertEquals("ADMIN", row.role());
+        assertEquals("UPDATE", row.action());
+        assertEquals(event.getEntitet(), row.entity());
+        assertEquals(event.getEntitetId(), row.entityId());
+        assertEquals(event.getOpis(), row.description());
+        assertEquals(event.getIpAdresa(), row.ip());
+        assertEquals(saved.getStaraVrijednost(), row.oldValue());
+        assertEquals(saved.getNovaVrijednost(), row.newValue());
+    }
+
+    @Test
     void managesCompetitionConfigurationAndFiltersActiveCriteriaByScope() throws SQLException {
         long admin = insertUser("admin", Role.ADMIN);
         Konkurs competition = insertCompetition(admin, StatusKonkursa.NACRT);
