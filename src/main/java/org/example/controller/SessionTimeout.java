@@ -10,6 +10,7 @@ import org.example.util.Session;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.function.Consumer;
 
 /** Odjava zbog neaktivnosti: briše sesiju, zatvara otvorene dijaloge i vraća na prijavu. */
 public final class SessionTimeout {
@@ -21,6 +22,10 @@ public final class SessionTimeout {
     }
 
     public static void expire() {
+        expire(SessionTimeout::auditLogout);
+    }
+
+    static void expire(Consumer<SessionUser> auditLogout) {
         SessionUser user = Session.getCurrentUser();
         if (user == null) {
             return;
@@ -33,6 +38,16 @@ public final class SessionTimeout {
             }
         }
 
+        auditLogout.accept(user);
+        pendingNotice = NOTICE;
+        try {
+            SceneNavigator.show("login.fxml", "Prijava");
+        } catch (IOException exception) {
+            pendingNotice = null;
+        }
+    }
+
+    private static void auditLogout(SessionUser user) {
         Thread audit = new Thread(() -> {
             try {
                 new AuthService().logout(user);
@@ -42,13 +57,6 @@ public final class SessionTimeout {
         }, "timeout-audit");
         audit.setDaemon(true);
         audit.start();
-
-        pendingNotice = NOTICE;
-        try {
-            SceneNavigator.show("login.fxml", "Prijava");
-        } catch (IOException exception) {
-            pendingNotice = null;
-        }
     }
 
     /** Poruka za ekran prijave; vraća se samo jednom. */
