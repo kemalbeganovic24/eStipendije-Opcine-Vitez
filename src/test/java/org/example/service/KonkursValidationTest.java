@@ -8,6 +8,8 @@ import org.example.model.RequiredDocument;
 import org.example.model.SkalaInterval;
 import org.example.model.TipKriterija;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -106,6 +108,22 @@ class KonkursValidationTest {
                 criterion(TipKriterija.FORMULA, "BORACKA_KATEGORIJA", "10", "", "50"), 1, SOURCES));
     }
 
+    @ParameterizedTest
+    @CsvSource({"0, 0", "99999999.9999, 999999.99"})
+    void formulaAcceptsLimitsOfCoefficientAndMaximum(String coefficient, String maximum) {
+        var input = criterion(TipKriterija.FORMULA, "PROSJEK_OCJENA", coefficient, "", maximum);
+        var result = KonkursValidation.criterion(input, 1, SOURCES);
+        assertEquals(new BigDecimal(coefficient), result.getKoeficijent());
+        assertEquals(new BigDecimal(maximum), result.getMaxBodova());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-0.0001, 50", "100000000, 50", "1.00001, 50", "1, -0.01", "1, 1000000", "1, 50.001"})
+    void formulaRejectsOutOfRangeOrOverpreciseValues(String coefficient, String maximum) {
+        var input = criterion(TipKriterija.FORMULA, "PROSJEK_OCJENA", coefficient, "", maximum);
+        assertThrows(IllegalArgumentException.class, () -> KonkursValidation.criterion(input, 1, SOURCES));
+    }
+
     @Test
     void yesNoNeedsBooleanSourceAndFixedPointsWithinMax() {
         Kriterij k = KonkursValidation.criterion(
@@ -116,6 +134,14 @@ class KonkursValidationTest {
                 criterion(TipKriterija.DA_NE, "BORACKA_KATEGORIJA", "", "25", "20"), 1, SOURCES));
         assertThrows(IllegalArgumentException.class, () -> KonkursValidation.criterion(
                 criterion(TipKriterija.DA_NE, "PROSJEK_OCJENA", "", "5", "20"), 1, SOURCES));
+    }
+
+    @Test
+    void fixedPointsCanEqualTheMaximumButCannotExceedItByOneCent() {
+        var exact = criterion(TipKriterija.DA_NE, "BORACKA_KATEGORIJA", "", "12.50", "12.50");
+        assertEquals(new BigDecimal("12.50"), KonkursValidation.criterion(exact, 1, SOURCES).getFiksniBodovi());
+        var above = criterion(TipKriterija.DA_NE, "BORACKA_KATEGORIJA", "", "12.51", "12.50");
+        assertThrows(IllegalArgumentException.class, () -> KonkursValidation.criterion(above, 1, SOURCES));
     }
 
     @Test
@@ -151,6 +177,33 @@ class KonkursValidationTest {
         assertThrows(IllegalArgumentException.class, () -> KonkursValidation.requireNoOverlap(existing, overlapping));
         var touching = KonkursValidation.scaleBand("7,99", "9", "10", max);
         assertThrows(IllegalArgumentException.class, () -> KonkursValidation.requireNoOverlap(existing, touching));
+    }
+
+    @Test
+    void scaleAcceptsSingleValuesAndTheSmallestPossibleSeparationBetweenIntervals() {
+        var max = new BigDecimal("12.50");
+        var first = KonkursValidation.scaleBand("0", "0", "0", max);
+        var next = KonkursValidation.scaleBand("0.0001", "9999999999.9999", "12.50", max);
+        var existing = new SkalaInterval(1, 5, first.from(), first.to(), first.points());
+        assertDoesNotThrow(() -> KonkursValidation.requireNoOverlap(List.of(existing), next));
+        assertEquals(max, next.points());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-0.0001, 1, 5", "0, 10000000000, 5", "0.00001, 1, 5", "0, 1.00001, 5",
+                "0, 1, -0.01", "0, 1, 12.51", "0, 1, 1.001"})
+    void scaleRejectsOutOfRangeOrOverpreciseValues(String from, String to, String points) {
+        assertThrows(IllegalArgumentException.class,
+                () -> KonkursValidation.scaleBand(from, to, points, new BigDecimal("12.50")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 6.0000", "6, 6", "7, 7", "8, 8", "5, 9"})
+    void scaleRejectsSharedEndpointsAndContainedIntervals(String from, String to) {
+        var existing = new SkalaInterval(1, 5, new BigDecimal("6"), new BigDecimal("8"), BigDecimal.ONE);
+        var candidate = KonkursValidation.scaleBand(from, to, "5", BigDecimal.TEN);
+        assertThrows(IllegalArgumentException.class,
+                () -> KonkursValidation.requireNoOverlap(List.of(existing), candidate));
     }
 
     @Test
