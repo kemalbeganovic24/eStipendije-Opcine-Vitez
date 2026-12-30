@@ -463,6 +463,82 @@ class DaoIntegrationTest {
     }
 
     @Test
+    void appealRequiresPublishedPreliminaryListAndIsUniquePerApplicationAndVersion() throws SQLException {
+        var fixture = insertDraft();
+        submit(fixture);
+        assign(fixture);
+        long applicationId = fixture.application().getId();
+        var draft = insertRanking(fixture, 1, "PRELIMINARNA");
+        var finalList = publishRanking(fixture, 2, "KONACNA");
+        for (var invalid : List.of(draft, finalList)) {
+            var error = assertThrows(SQLException.class, () -> appeals.insert(connection,
+                    new Appeal(applicationId, invalid.id(), "Žalba na pogrešnu listu")));
+            assertEquals("45000", error.getSQLState());
+        }
+
+        var first = publishRanking(fixture, 3, "PRELIMINARNA");
+        long id = appeals.insert(connection, new Appeal(applicationId, first.id(), "Prva žalba"));
+        var duplicate = assertThrows(SQLException.class, () -> appeals.insert(connection,
+                new Appeal(applicationId, first.id(), "Druga žalba")));
+        assertEquals(1062, duplicate.getErrorCode());
+        assertEquals("Prva žalba", appeals.findById(connection, id).orElseThrow().getTekstZalbe());
+
+        var next = publishRanking(fixture, 4, "PRELIMINARNA");
+        long nextId = appeals.insert(connection, new Appeal(applicationId, next.id(), "Žalba na novu verziju"));
+        assertEquals(List.of(id, nextId), appeals.findByApplicationId(connection, applicationId).stream()
+                .map(Appeal::getId).toList());
+    }
+
+    @Test
+    void appealIsAcceptedAtDeadlineAndRejectedOneSecondLater() throws SQLException {
+        var fixture = insertDraft();
+        submit(fixture);
+        assign(fixture);
+        long applicationId = fixture.application().getId();
+        var first = publishRanking(fixture, 1, "PRELIMINARNA");
+        var next = publishRanking(fixture, 2, "PRELIMINARNA");
+        var deadline = fixture.competition().getRokZalbi();
+        // Vrijeme mijenjamo samo na testnoj konekciji, bez čekanja na istek roka.
+        try (var clock = connection.prepareStatement("SET SESSION timestamp = ?")) {
+            clock.setLong(1, deadline.toEpochSecond(ZoneOffset.UTC));
+            clock.execute();
+            long id = appeals.insert(connection, new Appeal(applicationId, first.id(), "U roku"));
+            assertEquals(deadline, appeals.findById(connection, id).orElseThrow().getPodnesenaAt());
+
+            clock.setLong(1, deadline.plusSeconds(1).toEpochSecond(ZoneOffset.UTC));
+            clock.execute();
+            var late = assertThrows(SQLException.class, () -> appeals.insert(connection,
+                    new Appeal(applicationId, next.id(), "Nakon isteka roka")));
+            assertEquals("45000", late.getSQLState());
+            assertTrue(appeals.findByRankListId(connection, next.id()).isEmpty());
+        }
+    }
+
+    @Test
+    void onlyAppointedReviewerCanRejectAndDecisionCannotBeRewritten() throws SQLException {
+        var fixture = insertDraft();
+        submit(fixture);
+        assign(fixture);
+        var list = publishRanking(fixture, 1, "PRELIMINARNA");
+        long id = appeals.insert(connection, new Appeal(fixture.application().getId(), list.id(), "Provjera bodova"));
+        long outsider = insertUser("outsider", Role.KOMISIJA);
+        var denied = assertThrows(SQLException.class, () -> appeals.resolve(connection, id,
+                StatusZalbe.ODBIJENA, "Bez ovlaštenja", outsider));
+        assertEquals("45000", denied.getSQLState());
+        assertEquals(StatusZalbe.PODNESENA, appeals.findById(connection, id).orElseThrow().getStatus());
+
+        assertTrue(appeals.resolve(connection, id, StatusZalbe.ODBIJENA, "Bodovi su tačni.", fixture.reviewer()));
+        var rewrite = assertThrows(SQLException.class, () -> executeFixture(
+                "UPDATE zalbe SET status = 'USVOJENA', odluka_obrazlozenje = 'Izmjena' WHERE id = ?", id));
+        assertEquals("45000", rewrite.getSQLState());
+        var saved = appeals.findById(connection, id).orElseThrow();
+        assertEquals(StatusZalbe.ODBIJENA, saved.getStatus());
+        assertEquals("Bodovi su tačni.", saved.getOdlukaObrazlozenje());
+        assertEquals(fixture.reviewer(), saved.getRijesioKorisnikId());
+        assertNotNull(saved.getRijesenoAt());
+    }
+
+    @Test
     void decidesAppealAndCreatesContractOnlyForPublishedFinalList() throws SQLException {
         Fixture fixture = insertDraft();
         submit(fixture);
