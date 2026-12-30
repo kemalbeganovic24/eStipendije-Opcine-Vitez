@@ -553,7 +553,7 @@ CREATE TABLE bodovi_prijave (
        AND obrazlozenje_korekcije IS NULL AND korigovao_korisnik_id IS NULL AND korigovano_at IS NULL)
     OR (je_rucno_korigovano = TRUE AND korigovani_bodovi IS NOT NULL
        AND konacni_bodovi = korigovani_bodovi
-       AND obrazlozenje_korekcije IS NOT NULL AND CHAR_LENGTH(TRIM(obrazlozenje_korekcije)) > 0
+       AND obrazlozenje_korekcije IS NOT NULL AND obrazlozenje_korekcije REGEXP '[^[:space:]]'
        AND korigovao_korisnik_id IS NOT NULL AND korigovano_at IS NOT NULL)
   ),
   INDEX idx_bodovi_kriterij (kriterij_id)
@@ -572,7 +572,7 @@ CREATE TABLE historija_korekcija (
     ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT fk_hist_komisija FOREIGN KEY (komisija_korisnik_id) REFERENCES korisnici(id)
     ON UPDATE RESTRICT ON DELETE RESTRICT,
-  CONSTRAINT chk_hist_tekst CHECK (CHAR_LENGTH(TRIM(obrazlozenje)) > 0),
+  CONSTRAINT chk_hist_tekst CHECK (obrazlozenje REGEXP '[^[:space:]]'),
   CONSTRAINT chk_hist_bod CHECK (stari_bodovi >= 0 AND novi_bodovi >= 0),
   INDEX idx_hist_bod_at (bodovna_stavka_id, promjena_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

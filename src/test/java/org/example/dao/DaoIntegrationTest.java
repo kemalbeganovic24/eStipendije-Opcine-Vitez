@@ -25,9 +25,14 @@ import org.example.model.TipKriterija;
 import org.example.model.Ugovor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -401,6 +406,209 @@ class DaoIntegrationTest {
         assertFalse(assignments.updateStatus(connection, assignmentId, fixture.reviewer(), StatusDodjele.DODIJELJENA,
                 StatusDodjele.U_OBRADI, null));
         assertNull(assignments.findById(connection, assignmentId).orElseThrow().getZavrsenoAt());
+    }
+
+    @Nested
+    class ManualScoreCorrections {
+        private static final BigDecimal AUTOMATIC = new BigDecimal("8.00");
+        private static final BigDecimal CORRECTED = new BigDecimal("12.75");
+        private static final String REASON = "Provjeren je dodatni dokaz.";
+        private Fixture fixture;
+        private long assignmentId;
+        private long scoreId;
+
+        @BeforeEach
+        void prepareAssignedScore() throws SQLException {
+            fixture = insertDraft();
+            submit(fixture);
+            assignmentId = assign(fixture);
+            long criterion = insertCriterion(fixture.competition().getId(), fixture.application().getKategorijaId(),
+                    "Prosjek");
+            scoreId = scores.insert(connection, new ScoreItem(fixture.application().getId(), criterion, null, AUTOMATIC));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"   ", "\t\n"})
+        void correctionRequiresNonBlankReason(String reason) throws SQLException {
+            var error = assertThrows(SQLException.class,
+                    () -> scores.correct(connection, scoreId, CORRECTED, reason, fixture.reviewer()));
+            assertEquals(3819, error.getErrorCode(), error::getMessage);
+            assertUnchanged();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0.00", "20.00"})
+        void acceptsZeroAndCriterionMaximum(BigDecimal points) throws SQLException {
+            assertTrue(scores.correct(connection, scoreId, points, REASON, fixture.reviewer()));
+            var saved = scores.findById(connection, scoreId).orElseThrow();
+            assertTrue(saved.isJeRucnoKorigovano());
+            assertEquals(AUTOMATIC, saved.getAutomatskiBodovi());
+            assertEquals(points, saved.getKorigovaniBodovi());
+            assertEquals(points, saved.getKonacniBodovi());
+            assertEquals(REASON, saved.getObrazlozenjeKorekcije());
+            assertEquals(fixture.reviewer(), saved.getKorigovaoKorisnikId());
+            assertNotNull(saved.getKorigovanoAt());
+            assertEquals(List.of(new Change(AUTOMATIC, points, REASON, fixture.reviewer(), saved.getKorigovanoAt())),
+                    history());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"-0.01", "20.01"})
+        void rejectsPointsOutsideCriterionRange(BigDecimal points) throws SQLException {
+            var error = assertThrows(SQLException.class,
+                    () -> scores.correct(connection, scoreId, points, REASON, fixture.reviewer()));
+            assertEquals("45000", error.getSQLState());
+            assertUnchanged();
+        }
+
+        @Test
+        void adminStudentAndUnassignedCommitteeMemberCannotCorrect() throws SQLException {
+            long other = insertUser("other", Role.KOMISIJA);
+            appointReviewer(fixture.competition().getId(), other);
+            for (long user : List.of(fixture.admin(), fixture.studentUser(), other)) {
+                assertDenied(user);
+            }
+            assertUnchanged();
+        }
+
+        @Test
+        void inactiveAccountCannotUseExistingAssignment() throws SQLException {
+            assertTrue(users.deactivate(connection, fixture.reviewer()));
+            assertDenied(fixture.reviewer());
+            assertUnchanged();
+        }
+
+        @Test
+        void revokedCommitteeMembershipInvalidatesExistingAssignment() throws SQLException {
+            executeFixture("UPDATE clanovi_komisije_konkursa SET aktivan = FALSE WHERE konkurs_id = ? AND korisnik_id = ?",
+                    fixture.competition().getId(), fixture.reviewer());
+            assertDenied(fixture.reviewer());
+            assertUnchanged();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = StatusDodjele.class, names = {"OTKAZANA", "ZAVRSENA"})
+        void inactiveAssignmentCannotBeUsedForCorrection(StatusDodjele status) throws SQLException {
+            assertTrue(assignments.updateStatus(connection, assignmentId, fixture.reviewer(),
+                    StatusDodjele.DODIJELJENA, StatusDodjele.U_OBRADI, null));
+            assertTrue(assignments.updateStatus(connection, assignmentId, fixture.reviewer(),
+                    StatusDodjele.U_OBRADI, status, "Zatvorena dodjela"));
+            assertDenied(fixture.reviewer());
+            assertUnchanged();
+        }
+
+        @Test
+        void successiveReviewersRecordPreviousFinalScoreAndPreserveEarlierHistory() throws SQLException {
+            assertTrue(scores.correct(connection, scoreId, CORRECTED, REASON, fixture.reviewer()));
+            var first = scores.findById(connection, scoreId).orElseThrow();
+            long next = insertUser("replacement", Role.KOMISIJA);
+            appointReviewer(fixture.competition().getId(), next);
+            assertTrue(assignments.reassign(connection, assignmentId, fixture.reviewer(), next, fixture.admin(), "Zamjena"));
+            assertDenied(fixture.reviewer());
+
+            var revised = new BigDecimal("10.25");
+            String reason = "Uklonjeni duplo obračunati bodovi.";
+            assertTrue(scores.correct(connection, scoreId, revised, reason, next));
+            var second = scores.findById(connection, scoreId).orElseThrow();
+            assertEquals(revised, second.getKonacniBodovi());
+            assertEquals(AUTOMATIC, second.getAutomatskiBodovi());
+            assertEquals(List.of(
+                    new Change(AUTOMATIC, CORRECTED, REASON, fixture.reviewer(), first.getKorigovanoAt()),
+                    new Change(CORRECTED, revised, reason, next, second.getKorigovanoAt())), history());
+            var events = audit.findByEntity(connection, "bodovi_prijave", scoreId);
+            assertEquals(2, events.size());
+            assertTrue(events.stream().allMatch(event -> event.getAkcija() == AkcijaAuditLog.SCORE_OVERRIDE));
+            assertEquals(List.of(next, fixture.reviewer()), events.stream().map(AuditLog::getKorisnikId).toList());
+        }
+
+        @Test
+        void correctionOnInitialInsertRecordsAutomaticPointsAsPreviousValue() throws SQLException {
+            long criterion = insertCriterion(fixture.competition().getId(), fixture.application().getKategorijaId(),
+                    "Dodatni kriterij");
+            long inserted = insertFixture("""
+                    INSERT INTO bodovi_prijave (prijava_id, kriterij_id, automatski_bodovi, korigovani_bodovi,
+                        konacni_bodovi, je_rucno_korigovano, obrazlozenje_korekcije, korigovao_korisnik_id)
+                    VALUES (?, ?, ?, ?, ?, TRUE, ?, ?)
+                    """, fixture.application().getId(), criterion, AUTOMATIC, CORRECTED, CORRECTED, REASON,
+                    fixture.reviewer());
+            var saved = scores.findById(connection, inserted).orElseThrow();
+            assertEquals(List.of(new Change(AUTOMATIC, CORRECTED, REASON, fixture.reviewer(), saved.getKorigovanoAt())),
+                    historyFor(inserted));
+            assertTrue(history().isEmpty());
+        }
+
+        @Test
+        void recalculationDoesNotAddHistoryButChangedExplanationDoes() throws SQLException {
+            assertTrue(scores.correct(connection, scoreId, CORRECTED, REASON, fixture.reviewer()));
+            var original = history();
+            assertTrue(scores.updateAutomatic(connection, scoreId, null, new BigDecimal("9.25")));
+            assertEquals(original, history());
+
+            String reason = "Dopunjeno obrazloženje nakon provjere.";
+            assertTrue(scores.correct(connection, scoreId, CORRECTED, reason, fixture.reviewer()));
+            var changes = history();
+            assertEquals(2, changes.size());
+            assertEquals(original.getFirst(), changes.getFirst());
+            assertEquals(CORRECTED, changes.getLast().previous());
+            assertEquals(CORRECTED, changes.getLast().current());
+            assertEquals(reason, changes.getLast().reason());
+        }
+
+        @Test
+        void historyCannotBeEditedDeletedOrRemovedThroughParentScore() throws SQLException {
+            assertTrue(scores.correct(connection, scoreId, CORRECTED, REASON, fixture.reviewer()));
+            var original = history();
+            assertEquals(1, original.size());
+            for (var sql : List.of(
+                    "UPDATE historija_korekcija SET novi_bodovi = 1 WHERE bodovna_stavka_id = ?",
+                    "DELETE FROM historija_korekcija WHERE bodovna_stavka_id = ?",
+                    """
+                    UPDATE bodovi_prijave SET je_rucno_korigovano = FALSE, konacni_bodovi = automatski_bodovi,
+                        korigovani_bodovi = NULL, obrazlozenje_korekcije = NULL,
+                        korigovao_korisnik_id = NULL, korigovano_at = NULL WHERE id = ?
+                    """,
+                    "DELETE FROM bodovi_prijave WHERE id = ?")) {
+                var error = assertThrows(SQLException.class, () -> executeFixture(sql, scoreId), sql);
+                assertEquals("45000", error.getSQLState(), sql);
+                assertEquals(original, history());
+            }
+            assertEquals(CORRECTED, scores.findById(connection, scoreId).orElseThrow().getKonacniBodovi());
+        }
+
+        private void assertDenied(long userId) {
+            var error = assertThrows(SQLException.class,
+                    () -> scores.correct(connection, scoreId, CORRECTED, REASON, userId));
+            assertEquals("45000", error.getSQLState(), error::getMessage);
+        }
+
+        private void assertUnchanged() throws SQLException {
+            var saved = scores.findById(connection, scoreId).orElseThrow();
+            assertEquals(AUTOMATIC, saved.getKonacniBodovi());
+            assertFalse(saved.isJeRucnoKorigovano());
+            assertNull(saved.getKorigovaniBodovi());
+            assertNull(saved.getKorigovaoKorisnikId());
+            assertNull(saved.getKorigovanoAt());
+            assertNull(saved.getObrazlozenjeKorekcije());
+            assertTrue(history().isEmpty());
+            assertTrue(audit.findByEntity(connection, "bodovi_prijave", scoreId).isEmpty());
+        }
+
+        private record Change(BigDecimal previous, BigDecimal current, String reason, long reviewer,
+                              LocalDateTime changedAt) {}
+
+        private List<Change> history() throws SQLException {
+            return historyFor(scoreId);
+        }
+
+        private List<Change> historyFor(long id) throws SQLException {
+            return JdbcQueries.findAll(connection, """
+                    SELECT stari_bodovi, novi_bodovi, obrazlozenje, komisija_korisnik_id, promjena_at
+                    FROM historija_korekcija WHERE bodovna_stavka_id = ? ORDER BY id
+                    """, row -> new Change(row.getBigDecimal("stari_bodovi"), row.getBigDecimal("novi_bodovi"),
+                    row.getString("obrazlozenje"), row.getLong("komisija_korisnik_id"),
+                    row.getObject("promjena_at", LocalDateTime.class)), id);
+        }
     }
 
     @Test
