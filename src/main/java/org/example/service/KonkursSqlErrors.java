@@ -13,6 +13,16 @@ final class KonkursSqlErrors {
     private KonkursSqlErrors() {
     }
 
+    static SQLException applicationInsert(SQLException error) {
+        String message = error.getMessage();
+        if (error.getErrorCode() == DUPLICATE_KEY && message != null
+                && message.endsWith("uq_prijava_student_konkurs'")) {
+            throw new IllegalArgumentException("Za vaš JMBG već postoji prijava na ovaj konkurs. "
+                    + "Ponovo učitajte listu konkursa.", error);
+        }
+        return error;
+    }
+
     /** Baca IllegalArgumentException za poznate slučajeve; inače vraća izvornu grešku. */
     static SQLException translate(SQLException exception) {
         String message = exception.getMessage() == null ? "" : exception.getMessage();

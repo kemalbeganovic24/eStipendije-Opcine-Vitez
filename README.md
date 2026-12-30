@@ -466,6 +466,18 @@ pada ako Surefire ne pronađe nijedan test.
 
 Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
 
+**Jedna prijava po JMBG-u i konkursu (VES-46)**
+
+Student može nastaviti uređivati svoj nacrt i promijeniti kategoriju. Nakon podnošenja ne može kreirati drugu prijavu na isti konkurs, čak ni u drugoj kategoriji. Na drugi konkurs može se prijaviti s istim JMBG-om.
+
+Servis provjerava JMBG iz profila prijavljenog studenta. U bazi `uq_studenti_jmbg` veže JMBG za jedan profil, a `uq_prijava_student_konkurs` dozvoljava samo jedan red u tabeli `prijave` za taj profil i konkurs. Oba ograničenja već postoje u `db/schema.sql`.
+
+Za provjeru istovremenog spremanja i podnošenja koristite zasebnu lokalnu MySQL bazu `estipendija_ves43_test` sa svježim demo podacima. Prije učitavanja kopija skripti `schema.sql`, `triggers.sql` i `seed.sql` usmjerite `CREATE DATABASE` i `USE` na tu bazu. Podesite `VES43_TEST_PORT` i `VES43_TEST_PASSWORD` za korisnika `ves43_tester`. Test sprema prijave demo studenata u testnu bazu.
+
+```powershell
+.\mvnw.cmd "-Dtest=ApplicationUniquenessIntegrationTest" "-Dtest.excluded.groups=" test
+```
+
 JavaFX testovi liste konkursa i kategorija (VES-35 i VES-37) koriste probne podatke i ne pristupaju bazi. Pokreću se naredbom `.\mvnw.cmd "-Dtest=CompetitionsScreenIntegrationTest" "-Dtest.excluded.groups=" test`. Provjere kvota i transakcija (`KonkursCategoryTest`) koriste privremenu H2 bazu u memoriji i dio su redovnih testova.
 
 Za integracioni test uploada zamijenite `naziv-testnog-bucketa` nazivom zasebnog R2 bucketa.

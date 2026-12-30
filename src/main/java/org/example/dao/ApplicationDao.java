@@ -44,11 +44,14 @@ public final class ApplicationDao {
                 ApplicationDao::map, studentId);
     }
 
-    public Optional<Application> lockForStudent(Connection connection, long studentId, long competitionId)
+    public Optional<Application> lockByJmbgAndCompetition(Connection connection, String jmbg, long competitionId)
             throws SQLException {
         return JdbcQueries.findOne(connection, """
-                SELECT * FROM prijave WHERE student_id = ? AND konkurs_id = ? FOR UPDATE
-                """, ApplicationDao::map, studentId, competitionId);
+                SELECT p.* FROM prijave p
+                JOIN studenti s ON s.id = p.student_id
+                WHERE s.jmbg = ? AND p.konkurs_id = ?
+                FOR UPDATE
+                """, ApplicationDao::map, jmbg, competitionId);
     }
 
     public List<Application> findByCompetitionId(Connection connection, long competitionId) throws SQLException {

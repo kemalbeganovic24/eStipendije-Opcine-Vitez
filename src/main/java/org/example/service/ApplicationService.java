@@ -239,12 +239,15 @@ public class ApplicationService {
         Student student = owner(c, actor);
         competitions.findForApplication(c, competitionId).filter(k -> DraftRules.open(k, DateTimes.nowUtc()))
                 .orElseThrow(() -> new IllegalArgumentException("Konkurs trenutno nije otvoren za prijave."));
+        Application app = applications.lockByJmbgAndCompetition(c, student.getJmbg(), competitionId).orElse(null);
+        if (app != null) {
+            DraftRules.requireEditable(app, student.getId());
+        }
         var options = categories.findByCompetitionId(c, competitionId).stream().filter(Kategorija::isAktivna).toList();
         var types = references.findDocumentTypes(c).stream().collect(Collectors.toMap(TipDokumenta::id, type -> type));
         var requirements = new ArrayList<>(documents.findRequirementsByCompetitionId(c, competitionId));
         var additional = documents.additionalRequirements(c, competitionId);
         requirements.addAll(additional);
-        Application app = applications.lockForStudent(c, student.getId(), competitionId).orElse(null);
         List<HouseholdMember> members = new ArrayList<>();
         Map<Slot, DraftDocument> attached = new HashMap<>();
         if (app == null) {
@@ -256,9 +259,6 @@ public class ApplicationService {
             app.setGodinaStudijaSnapshot(student.getGodinaStudija());
             app.setProsjekOcjenaSnapshot(student.getProsjekOcjena());
         } else {
-            if (app.getStatus() != StatusPrijave.DRAFT) {
-                throw new IllegalArgumentException("Već ste podnijeli prijavu na ovaj konkurs.");
-            }
             members.addAll(households.findByApplication(c, app.getId()));
             if (members.stream().anyMatch(member -> !member.incomes().isEmpty())) {
                 for (DraftDocument file : documents.findIncomeProofs(c, app.getId())) {
@@ -285,6 +285,10 @@ public class ApplicationService {
             throws SQLException {
         Application app = current.application();
         Student student = current.student();
+        if (input.draftId() == null && app.getId() != null) {
+            throw new IllegalArgumentException("Za vaš JMBG već postoji nacrt prijave na ovaj konkurs. "
+                    + "Ponovo otvorite konkurs da nastavite uređivati nacrt.");
+        }
         if (!Objects.equals(app.getId(), input.draftId()) || !Objects.equals(app.getAzuriranAt(), input.draftVersion())
                 || !Objects.equals(student.getAzuriranAt(), input.profileVersion())) {
             throw new IllegalArgumentException("Podaci su u međuvremenu izmijenjeni. Ponovo otvorite prijavu.");
@@ -316,7 +320,11 @@ public class ApplicationService {
         app.setProsjekOcjenaSnapshot(studies.average());
         boolean creating = app.getId() == null;
         if (creating) {
-            app.setId(applications.insert(c, app));
+            try {
+                app.setId(applications.insert(c, app));
+            } catch (SQLException error) {
+                throw KonkursSqlErrors.applicationInsert(error);
+            }
         } else if (!applications.updateDetails(c, app)) {
             throw new IllegalArgumentException("Nacrt više nije dostupan za izmjene.");
         }
