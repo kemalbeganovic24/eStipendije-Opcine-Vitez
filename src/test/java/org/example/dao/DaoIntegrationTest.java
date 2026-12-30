@@ -23,6 +23,7 @@ import org.example.model.StatusZalbe;
 import org.example.model.Student;
 import org.example.model.TipKriterija;
 import org.example.model.Ugovor;
+import org.example.service.Ranking.TieBreaker;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -180,6 +181,32 @@ class DaoIntegrationTest {
         assertEquals(event.getIpAdresa(), row.ip());
         assertEquals(saved.getStaraVrijednost(), row.oldValue());
         assertEquals(saved.getNovaVrijednost(), row.newValue());
+    }
+
+    @Test
+    void categoryOverridesCompetitionRulesAsSoonAsItsOwnRulesAreDefined() throws SQLException {
+        long admin = insertUser("tie159", Role.ADMIN);
+        long competition = insertCompetition(admin, StatusKonkursa.NACRT).getId();
+        long category = insertCategory(competition, "Uspjeh").getId();
+        var overview = new TieBreakDao();
+        var ranking = new RankingDao();
+        String insert = """
+                INSERT INTO pravila_izjednacenja (konkurs_id, kategorija_id, prioritet, pravilo)
+                VALUES (?, ?, ?, ?)
+                """;
+        assertTrue(overview.findRules(connection, competition).isEmpty());
+        executeFixture(insert, competition, null, 1, "VISI_PROSJEK");
+        assertEquals(List.of(TieBreaker.VISI_PROSJEK), ranking.findTieBreakers(connection, competition, category));
+
+        executeFixture(insert, competition, category, 2, "VISA_GODINA_STUDIJA");
+        executeFixture(insert, competition, category, 1, "NIZI_PRIHOD_PO_CLANU");
+        assertEquals(List.of(
+                new TieBreakDao.Rule(competition, null, null, 1, "VISI_PROSJEK"),
+                new TieBreakDao.Rule(competition, category, "Uspjeh", 1, "NIZI_PRIHOD_PO_CLANU"),
+                new TieBreakDao.Rule(competition, category, "Uspjeh", 2, "VISA_GODINA_STUDIJA")
+        ), overview.findRules(connection, competition));
+        assertEquals(List.of(TieBreaker.NIZI_PRIHOD_PO_CLANU, TieBreaker.VISA_GODINA_STUDIJA),
+                ranking.findTieBreakers(connection, competition, category));
     }
 
     @Test
