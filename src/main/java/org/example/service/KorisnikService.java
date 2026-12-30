@@ -44,7 +44,7 @@ public class KorisnikService {
         return AccountTransaction.runAuthorized(actor, connection -> {
             requireActive(connection, actor);
             return users.findAll(connection);
-        });
+        }, connectionProvider);
     }
 
     public void createStaff(String firstName, String lastName, String username, String email, String password,
@@ -60,12 +60,12 @@ public class KorisnikService {
         AccountValidation.password(password);
         String hash = PasswordUtil.hash(password);
         try {
-            AccountTransaction.runAuthorized(actor,connection -> {
+            AccountTransaction.runAuthorized(actor, connection -> {
                 lockAdministration(connection, actor);
                 long id = users.insert(connection, name, surname, login, address, hash, role);
                 audit.log(connection, actor.id(), "INSERT", "korisnici", id, "Kreiran službeni račun");
                 return null;
-            });
+            }, connectionProvider);
         } catch (SQLException exception) {
             throw AccountValidation.duplicateAsValidation(exception);
         }
@@ -77,28 +77,28 @@ public class KorisnikService {
         if (userId == actorId) {
             throw new IllegalArgumentException("Ne možete deaktivirati vlastiti račun.");
         }
-        AccountTransaction.runAuthorized(actor,connection -> {
+        AccountTransaction.runAuthorized(actor, connection -> {
             lockAdministration(connection, actor);
             if (!users.deactivate(connection, userId)) {
                 throw new IllegalArgumentException("Korisnički račun nije aktivan ili ne postoji.");
             }
             audit.log(connection, actorId, "STATUS_CHANGE", "korisnici", userId, "Deaktiviran korisnički račun");
             return null;
-        });
+        }, connectionProvider);
     }
 
     public void resetPassword(long userId, String password) throws SQLException {
         SessionUser actor = Authorization.require(Role.ADMIN);
         AccountValidation.password(password);
         String hash = PasswordUtil.hash(password);
-        AccountTransaction.runAuthorized(actor,connection -> {
+        AccountTransaction.runAuthorized(actor, connection -> {
             lockAdministration(connection, actor);
             if (!users.updatePassword(connection, userId, hash)) {
                 throw new IllegalArgumentException("Korisnički račun nije aktivan ili ne postoji.");
             }
             audit.log(connection, actor.id(), "UPDATE", "korisnici", userId, "Administratorski reset lozinke");
             return null;
-        });
+        }, connectionProvider);
     }
 
 
