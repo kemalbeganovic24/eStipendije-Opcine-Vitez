@@ -30,7 +30,12 @@ jobs:
         run: chmod +x mvnw
 
       - name: Build and verify with Maven
+        id: verify
         run: ./mvnw -B clean verify
+
+      - name: Publish JUnit coverage
+        if: always() && (steps.verify.outcome == 'success' || steps.verify.outcome == 'failure')
+        uses: ./.github/actions/coverage
 
       - name: Publish GitHub Release
         if: success()

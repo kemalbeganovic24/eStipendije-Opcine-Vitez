@@ -9,6 +9,7 @@ import org.example.dao.DocumentDao;
 import org.example.dao.ReferenceDao;
 import org.example.dao.StudentDao;
 import org.example.dao.UserDao;
+import org.example.model.CiklusStudija;
 import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Integrity;
 import org.example.model.DraftDocument.Slot;
@@ -196,6 +197,8 @@ class Ves44DatabaseIntegrationTest {
     private SessionUser createStudent(Connection c) throws SQLException {
         long user = createUser(c, Role.STUDENT);
         Student student = new Student(user, LocalDate.of(2000, 1, 1), "Test 44", "Vitez", "Vitez");
+        student.setImeRoditelja("Haris");
+        student.setTelefon("060-000-0044");
         student.setJmbg("000" + ThreadLocalRandom.current().nextLong(1_000_000_000L, 10_000_000_000L));
         new StudentDao().insert(c, user, student);
         Session.setCurrentUser(users.findById(c, user).orElseThrow());
@@ -204,7 +207,7 @@ class Ves44DatabaseIntegrationTest {
 
     private long createUser(Connection c, Role role) throws SQLException {
         String name = "ves44." + UUID.randomUUID();
-        return users.insert(c, "Test", "VES44", name, name + "@example.invalid", "x".repeat(60), role);
+        return users.insert(c, "Test", "Primjer", name, name + "@example.invalid", "x".repeat(60), role);
     }
 
     private long createCompetition(Connection c) throws SQLException {
@@ -225,7 +228,8 @@ class Ves44DatabaseIntegrationTest {
         var app = draft.application();
         return new Changes(app.getKonkursId(), draft.categories().getFirst().getId(), app.getId(), app.getAzuriranAt(),
                 draft.student().getAzuriranAt(), Contact.from(draft.student()),
-                new Studies(null, null, null, null, null, null), draft.members(), uploads, removals);
+                new Studies("Demo univerzitet", "Testni fakultet", "Informatika", CiklusStudija.I, 2,
+                        new BigDecimal("9.00")), draft.members(), uploads, removals);
     }
 
     private Path pdf(String name, int pages) throws Exception {

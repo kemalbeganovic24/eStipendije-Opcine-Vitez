@@ -1,0 +1,45 @@
+name: Publish JaCoCo coverage
+description: Summarize coverage and preserve the HTML, XML and CSV reports
+inputs:
+  report:
+    description: Maven coverage.name for this test suite
+    default: jacoco
+
+runs:
+  using: composite
+  steps:
+    - name: Generate missing report and summarize coverage
+      if: always()
+      shell: bash
+      env:
+        REPORT: ${{ inputs.report }}
+      run: |
+        # Surefire stops the Maven lifecycle before jacoco:report on test failure.
+        if [[ ! -s "target/site/$REPORT/jacoco.xml" ]]; then
+          ./mvnw -B jacoco:report "-Dcoverage.name=$REPORT"
+        fi
+        test -s "target/site/$REPORT/index.html"
+        python3 - "target/site/$REPORT/jacoco.xml" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+        import sys
+        import xml.etree.ElementTree as ET
+
+        report = ET.parse(sys.argv[1]).getroot()
+        print("## JaCoCo")
+        print("| Metric | Covered | Missed | Coverage |")
+        print("| --- | ---: | ---: | ---: |")
+        for metric in ("LINE", "METHOD", "BRANCH"):
+            counter = report.find(f"counter[@type='{metric}']")
+            covered = int(counter.attrib["covered"])
+            missed = int(counter.attrib["missed"])
+            total = covered + missed
+            coverage = f"{covered / total:.2%}" if total else "—"
+            print(f"| {metric.title()} | {covered} | {missed} | {coverage} |")
+        PY
+
+    - name: Upload JaCoCo report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.report }}
+        path: target/site/${{ inputs.report }}/
+        if-no-files-found: error
