@@ -50,6 +50,8 @@ BEGIN
   IF p_rucno THEN
     SELECT COUNT(*) INTO v_dodijeljen
     FROM dodjele_prijava d
+    JOIN clanovi_komisije_konkursa ck ON ck.konkurs_id = v_konkurs_p
+      AND ck.korisnik_id = d.komisija_korisnik_id AND ck.aktivan = TRUE
     JOIN korisnici u ON u.id = d.komisija_korisnik_id AND u.aktivan = TRUE
     JOIN uloge r ON r.id = u.uloga_id AND r.sifra = 'KOMISIJA'
     WHERE d.prijava_id = p_prijava AND d.komisija_korisnik_id = p_korigovao
