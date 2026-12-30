@@ -1,5 +1,6 @@
 package org.example.service;
 
+import org.example.model.Application;
 import org.example.model.DraftDocument.Slot;
 import org.example.model.HouseholdMember;
 import org.example.model.HouseholdMember.Income;
@@ -8,6 +9,7 @@ import org.example.model.Konkurs;
 import org.example.model.OdnosiSeNa;
 import org.example.model.RequiredDocument;
 import org.example.model.StatusKonkursa;
+import org.example.model.StatusPrijave;
 import org.example.service.ApplicationDraft.Studies;
 import org.example.util.DateTimes;
 import org.example.model.DraftDocument;
@@ -28,6 +30,13 @@ public final class DraftRules {
     static boolean open(Konkurs competition, LocalDateTime now) {
         return competition.getStatus() == StatusKonkursa.OTVOREN
                 && !now.isBefore(competition.getDatumOd()) && !now.isAfter(competition.getDatumDo());
+    }
+
+    static void requireEditable(Application existing, long studentId) {
+        if (!Objects.equals(existing.getStudentId(), studentId) || existing.getStatus() != StatusPrijave.DRAFT) {
+            throw new IllegalArgumentException("Za vaš JMBG već postoji prijava na ovaj konkurs. "
+                    + "Nije moguće podnijeti drugu prijavu.");
+        }
     }
 
     public static BigDecimal decimal(String text, String label) {

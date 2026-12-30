@@ -1,5 +1,6 @@
 package org.example.service;
 
+import org.example.model.Application;
 import org.example.model.CiklusStudija;
 import org.example.model.DraftDocument;
 import org.example.model.DraftDocument.Slot;
@@ -13,6 +14,7 @@ import org.example.model.OdnosiSeNa;
 import org.example.model.RequiredDocument;
 import org.example.model.Role;
 import org.example.model.StatusKonkursa;
+import org.example.model.StatusPrijave;
 import org.example.model.AuthUser;
 import org.example.model.User;
 import org.example.service.ApplicationDraft.Studies;
@@ -25,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +46,37 @@ class DraftRulesTest {
     @AfterEach
     void clearSession() {
         Session.clear();
+    }
+
+    @Test
+    void onlyTheOwnerCanResumeAnExistingDraft() {
+        var draft = new Application(12L, 7L, 3L);
+        assertDoesNotThrow(() -> DraftRules.requireEditable(draft, 12L));
+        assertThrows(IllegalArgumentException.class, () -> DraftRules.requireEditable(draft, 99L));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StatusPrijave.class, mode = EnumSource.Mode.EXCLUDE, names = "DRAFT")
+    void everySubmittedApplicationBlocksAnotherApplication(StatusPrijave status) {
+        var submitted = new Application(12L, 7L, 3L);
+        submitted.setStatus(status);
+        var error = assertThrows(IllegalArgumentException.class, () -> DraftRules.requireEditable(submitted, 12L));
+        assertTrue(error.getMessage().contains("JMBG već postoji prijava na ovaj konkurs"));
+    }
+
+    @Test
+    void onlyTheStudentCompetitionKeyIsReportedAsADuplicateApplication() {
+        String message = "Duplicate entry '12-7' for key 'prijave.uq_prijava_student_konkurs'";
+        var duplicate = new SQLException(message, "23000", 1062);
+        var error = assertThrows(IllegalArgumentException.class, () -> KonkursSqlErrors.applicationInsert(duplicate));
+        assertTrue(error.getMessage().contains("JMBG već postoji prijava na ovaj konkurs"));
+        assertFalse(error.getMessage().contains("12-7"));
+        assertSame(duplicate, error.getCause());
+
+        var protocol = new SQLException("Duplicate entry '123' for key 'prijave.uq_prijava_broj_protokola'", "23000", 1062);
+        var other = new SQLException(message, "23000", 1452);
+        assertSame(protocol, KonkursSqlErrors.applicationInsert(protocol));
+        assertSame(other, KonkursSqlErrors.applicationInsert(other));
     }
 
     @Test

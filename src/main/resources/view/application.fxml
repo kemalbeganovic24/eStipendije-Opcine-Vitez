@@ -43,6 +43,8 @@
                     <VBox spacing="4">
                         <Label text="Otvoreni konkurs *" styleClass="field-label" labelFor="${competition}"/>
                         <ComboBox fx:id="competition" promptText="Odaberite konkurs" minWidth="0" maxWidth="Infinity"/>
+                        <Label text="Za isti JMBG možete podnijeti samo jednu prijavu po konkursu, bez obzira na kategoriju."
+                               wrapText="true" styleClass="secondary"/>
                     </VBox>
                     <Label fx:id="deadline" styleClass="secondary" wrapText="true" visible="false" managed="false"/>
                     <VBox fx:id="categoryBox" spacing="4" visible="false" managed="false">
