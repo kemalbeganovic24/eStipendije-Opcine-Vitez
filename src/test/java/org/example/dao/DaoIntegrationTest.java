@@ -404,6 +404,65 @@ class DaoIntegrationTest {
     }
 
     @Test
+    void rankingTriggersRejectEmptyConfirmationSkippedConfirmationAndUnauthorizedPublication() throws SQLException {
+        var fixture = insertDraft();
+        submit(fixture);
+        var rankings = new RankingDao();
+        long empty = rankings.insertList(connection, fixture.application().getKategorijaId(), 1,
+                "PRELIMINARNA", fixture.admin());
+        var error = assertThrows(SQLException.class, () -> rankings.confirm(connection, empty, fixture.admin()));
+        assertEquals("45000", error.getSQLState());
+
+        var draft = insertRanking(fixture, 2, "KONACNA");
+        assertRankingChangeRejected("UPDATE rang_liste SET status = 'OBJAVLJENA', objavio_korisnik_id = ? WHERE id = ?",
+                fixture.admin(), draft.id());
+        assertTrue(rankings.confirm(connection, draft.id(), fixture.admin()));
+        assertRankingChangeRejected("UPDATE rang_liste SET status = 'NACRT' WHERE id = ?", draft.id());
+        assertRankingChangeRejected("UPDATE rang_lista_stavke SET ukupno_bodova = 10 WHERE id = ?", draft.itemId());
+        var denied = assertThrows(SQLException.class, () -> rankings.publish(connection, draft.id(), fixture.reviewer()));
+        assertEquals("45000", denied.getSQLState());
+        assertTrue(rankings.publish(connection, draft.id(), fixture.admin()));
+
+        try (var ps = connection.prepareStatement("SELECT potvrdjeno_at, datum_objave FROM rang_liste WHERE id = ?")) {
+            ps.setLong(1, draft.id());
+            try (var row = ps.executeQuery()) {
+                assertTrue(row.next());
+                var confirmed = row.getObject("potvrdjeno_at", LocalDateTime.class);
+                var published = row.getObject("datum_objave", LocalDateTime.class);
+                assertNotNull(confirmed);
+                assertNotNull(published);
+                assertFalse(published.isBefore(confirmed));
+            }
+        }
+        assertTrue(audit.findByEntity(connection, "rang_liste", draft.id()).stream()
+                .anyMatch(event -> event.getAkcija() == AkcijaAuditLog.RANK_PUBLISH
+                        && event.getKorisnikId() == fixture.admin()));
+    }
+
+    @Test
+    void publishedRankingAndItsItemsRejectDirectChangesAndDeletion() throws SQLException {
+        var fixture = insertDraft();
+        submit(fixture);
+        var published = publishRanking(fixture, 1, "KONACNA");
+        var rankings = new RankingDao();
+        var original = rankings.findItems(connection, published.id());
+        assertEquals(1, original.size());
+
+        assertRankingChangeRejected("UPDATE rang_liste SET status = 'POTVRDJENA' WHERE id = ?", published.id());
+        assertRankingChangeRejected("UPDATE rang_lista_stavke SET ukupno_bodova = 99 WHERE id = ?", published.itemId());
+        assertRankingChangeRejected("DELETE FROM rang_lista_stavke WHERE id = ?", published.itemId());
+        assertRankingChangeRejected("DELETE FROM rang_liste WHERE id = ?", published.id());
+        assertEquals(original, rankings.findItems(connection, published.id()));
+        assertEquals("OBJAVLJENA", rankings.findLists(connection, fixture.application().getKategorijaId())
+                .getFirst().status());
+    }
+
+    private void assertRankingChangeRejected(String sql, Object... values) {
+        var error = assertThrows(SQLException.class, () -> executeFixture(sql, values));
+        assertEquals("45000", error.getSQLState(), error::getMessage);
+    }
+
+    @Test
     void decidesAppealAndCreatesContractOnlyForPublishedFinalList() throws SQLException {
         Fixture fixture = insertDraft();
         submit(fixture);
@@ -720,6 +779,14 @@ class DaoIntegrationTest {
     }
 
     private Ranking publishRanking(Fixture fixture, int version, String type) throws SQLException {
+        var ranking = insertRanking(fixture, version, type);
+        var rankings = new RankingDao();
+        assertTrue(rankings.confirm(connection, ranking.id(), fixture.admin()));
+        assertTrue(rankings.publish(connection, ranking.id(), fixture.admin()));
+        return ranking;
+    }
+
+    private Ranking insertRanking(Fixture fixture, int version, String type) throws SQLException {
         long rankingId = insertFixture("""
                 INSERT INTO rang_liste (kategorija_id, verzija_broj, tip_liste, kreirao_korisnik_id) VALUES (?, ?, ?, ?)
                 """, fixture.application().getKategorijaId(), version, type, fixture.admin());
@@ -728,8 +795,6 @@ class DaoIntegrationTest {
                     prezime_studenta_snapshot, vrijeme_zaprimanja_snapshot, status_stipendije)
                 SELECT ?, id, 1, 9.00, 'Test', 'VES-24', vrijeme_zaprimanja, 'OSTVARIO' FROM prijave WHERE id = ?
                 """, rankingId, fixture.application().getId());
-        executeFixture("UPDATE rang_liste SET status = 'POTVRDJENA', potvrdio_korisnik_id = ? WHERE id = ?", fixture.admin(), rankingId);
-        executeFixture("UPDATE rang_liste SET status = 'OBJAVLJENA', objavio_korisnik_id = ? WHERE id = ?", fixture.admin(), rankingId);
         return new Ranking(rankingId, itemId);
     }
 
