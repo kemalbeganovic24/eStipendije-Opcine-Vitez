@@ -59,7 +59,8 @@ final class DatabaseExport {
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
                     String extra = rows.getString("dodatno");
-                    if (extra == null || !extra.toUpperCase().contains("GENERATED")) {
+                    // DEFAULT_GENERATED je zadana vrijednost obične kolone, npr. datum kreiranja.
+                    if (extra == null || !(extra.contains("STORED GENERATED") || extra.contains("VIRTUAL GENERATED"))) {
                         columns.add(rows.getString("naziv"));
                     }
                 }

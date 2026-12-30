@@ -8,8 +8,10 @@ import org.example.util.ConnectionProvider;
 import org.example.util.DatabaseConnection;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -37,24 +39,44 @@ public final class BackupService {
     public long run(SessionUser actor, Path target) throws SQLException {
         requireAdmin(actor);
         Objects.requireNonNull(target, "Odredište je obavezno.");
-        long id = AccountTransaction.runAuthorized(actor, c -> backups.insertStarted(c, actor.id()), connections);
         String fileName = target.getFileName().toString();
-        try (Connection reader = connections.getConnection()) {
-            DatabaseExport.write(reader, target);
-            long size = Files.size(target);
-            AccountTransaction.runAuthorized(actor,
-                    c -> backups.finish(c, id, StatusBackupa.USPJESNO, fileName, size, null), connections);
-            return size;
+        long id = AccountTransaction.runAuthorized(actor, c -> backups.insertStarted(c, actor.id()), connections);
+        Path temporary = null;
+        try {
+            // Zamjena u istom direktoriju tek kada je cijela arhiva zapisana i zatvorena.
+            temporary = Files.createTempFile(target.toAbsolutePath().getParent(), ".backup-", ".tmp");
+            try (Connection reader = connections.getConnection()) {
+                DatabaseExport.write(reader, temporary);
+            }
+            long size = Files.size(temporary);
+            Path archive = temporary;
+            return AccountTransaction.runAuthorized(actor, c -> {
+                if (!backups.finish(c, id, StatusBackupa.USPJESNO, fileName, size, null)) {
+                    throw new SQLException("Backup više nije u toku.");
+                }
+                try {
+                    Files.move(archive, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException error) {
+                    throw new UncheckedIOException(error);
+                }
+                return size;
+            }, connections);
         } catch (SQLException | IOException | RuntimeException error) {
-            try {
-                Files.deleteIfExists(target);
-            } catch (IOException ignored) {
-                // Nepotpun fajl se ne može obrisati: evidencija ga ipak vodi kao neuspješan.
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException cleanup) {
+                    error.addSuppressed(cleanup);
+                }
             }
             String note = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
             String shortNote = note.length() > 500 ? note.substring(0, 500) : note;
-            AccountTransaction.runAuthorized(actor,
-                    c -> backups.finish(c, id, StatusBackupa.NEUSPJESNO, null, null, shortNote), connections);
+            try {
+                AccountTransaction.runAuthorized(actor,
+                        c -> backups.finish(c, id, StatusBackupa.NEUSPJESNO, null, null, shortNote), connections);
+            } catch (SQLException | RuntimeException loggingError) {
+                error.addSuppressed(loggingError);
+            }
             throw new IllegalStateException("Backup nije uspio: " + shortNote, error);
         }
     }
