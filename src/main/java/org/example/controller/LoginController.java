@@ -30,6 +30,10 @@ public class LoginController {
     @FXML
     private void initialize() {
         ThemeManager.configureToggle(themeButton);
+        String notice = SessionTimeout.consumeNotice();
+        if (notice != null) {
+            showError(notice);
+        }
     }
 
     @FXML
