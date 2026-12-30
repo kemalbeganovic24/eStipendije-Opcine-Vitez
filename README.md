@@ -697,7 +697,7 @@ U folderu `docs/`:
 - Opis aplikacije (cilj, partner, funkcionalnosti, uloge)
 - ER dijagram i use case dijagram
 - UML dijagram klasa
-- Testni plan i testni slučajevi
+- [Testni plan i testni slučajevi (PDF)](docs/VES-74-Testni-plan-i-testni-slucajevi.pdf)
 - Obrazloženje i opis primjene Scruma
 - [Opis implementiranog CI/CD procesa (PDF)](docs/Opis-implementiranog-CI-CD-procesa.pdf)
 - YouTrack export (zadaci, statusi, datumi)
