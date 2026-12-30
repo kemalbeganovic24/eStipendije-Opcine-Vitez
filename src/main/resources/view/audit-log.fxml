@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.AuditLogController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Audit log" styleClass="page-title"/>
+            <Label fx:id="count" text="" styleClass="badge"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <VBox styleClass="card" spacing="12">
+            <Label text="Filtriranje zapisa" styleClass="section-title"/>
+            <FlowPane hgap="12" vgap="10">
+                <VBox spacing="5">
+                    <Label text="Akcija" styleClass="field-label"/>
+                    <ComboBox fx:id="actionFilter" prefWidth="190"/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text="Entitet (tabela)" styleClass="field-label"/>
+                    <TextField fx:id="entityFilter" promptText="npr. prijave" prefWidth="170"/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text="Korisnik" styleClass="field-label"/>
+                    <TextField fx:id="userFilter" promptText="ime ili korisničko ime" prefWidth="200"/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text="Od datuma" styleClass="field-label"/>
+                    <DatePicker fx:id="fromDate" prefWidth="150"/>
+                </VBox>
+                <VBox spacing="5">
+                    <Label text="Do datuma" styleClass="field-label"/>
+                    <DatePicker fx:id="toDate" prefWidth="150"/>
+                </VBox>
+            </FlowPane>
+            <HBox spacing="10">
+                <Button text="Pretraži" onAction="#onSearch" styleClass="primary"/>
+                <Button text="Očisti filtere" onAction="#onClear"/>
+            </HBox>
+        </VBox>
+
+        <VBox styleClass="card" spacing="10" minWidth="0">
+            <Label text="Zapisi" styleClass="section-title"/>
+            <TableView fx:id="table" prefHeight="300" minHeight="180" minWidth="0">
+                <placeholder><Label text="Nema zapisa za odabrane filtere."/></placeholder>
+                <columns>
+                    <TableColumn fx:id="timeColumn" text="Vrijeme" prefWidth="135" minWidth="90"/>
+                    <TableColumn fx:id="userColumn" text="Korisnik" prefWidth="190" minWidth="90"/>
+                    <TableColumn fx:id="actionColumn" text="Akcija" prefWidth="130" minWidth="80"/>
+                    <TableColumn fx:id="entityColumn" text="Entitet" prefWidth="160" minWidth="80"/>
+                    <TableColumn fx:id="descriptionColumn" text="Opis" prefWidth="300" minWidth="100"/>
+                </columns>
+            </TableView>
+            <TextArea fx:id="detail" prefRowCount="9" editable="false" wrapText="true"/>
+        </VBox>
+    </VBox>
+</ScrollPane>

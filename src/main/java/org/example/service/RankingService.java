@@ -88,6 +88,36 @@ public class RankingService {
         }, connections);
     }
 
+    /** Potvrda nacrta liste (samo administrator). Potvrđena lista se više ne mijenja. */
+    public void confirm(SessionUser actor, long listId) throws SQLException {
+        requireAdmin(actor);
+        AccountTransaction.runAuthorized(actor, c -> {
+            if (!rankings.confirm(c, listId, actor.id())) {
+                throw new IllegalArgumentException("Potvrditi se može samo lista u statusu nacrta. Osvježite prikaz.");
+            }
+            audit.log(c, actor.id(), "STATUS_CHANGE", "rang_liste", listId, "Rang-lista potvrđena.");
+            return null;
+        }, connections);
+    }
+
+    /** Objava potvrđene liste (samo administrator). Objavljena lista je trajni snapshot. */
+    public void publish(SessionUser actor, long listId) throws SQLException {
+        requireAdmin(actor);
+        AccountTransaction.runAuthorized(actor, c -> {
+            if (!rankings.publish(c, listId, actor.id())) {
+                throw new IllegalArgumentException("Objaviti se može samo potvrđena lista. Osvježite prikaz.");
+            }
+            return null;
+        }, connections);
+    }
+
+    private static void requireAdmin(SessionUser actor) {
+        Authorization.requireCurrentSession(actor);
+        if (actor.role() != Role.ADMIN) {
+            throw Authorization.accessDenied();
+        }
+    }
+
     // ------------------------------------------------------------ čitanje za ekran (VES-62)
 
     public List<Konkurs> competitions(SessionUser actor) throws SQLException {

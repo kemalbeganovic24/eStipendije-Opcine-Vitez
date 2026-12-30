@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.BackupController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Backup" styleClass="page-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Osvježi" onAction="#onRefresh" styleClass="quiet"/>
+            <Button fx:id="backupButton" text="Napravi backup" onAction="#onBackup" styleClass="primary"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <VBox styleClass="card" spacing="6">
+            <Label text="Backup izvozi podatke svih tabela u jedan .sql.gz fajl koji sami birate gdje će se spremiti. Fajl sadrži lične podatke i hash-eve lozinki, pa ga čuvajte na sigurnom mjestu. Struktura baze i okidači nisu u izvozu, oni su u db/ folderu projekta."
+                   styleClass="secondary" wrapText="true"/>
+        </VBox>
+
+        <VBox styleClass="card" spacing="10" minWidth="0">
+            <Label text="Evidencija backupa" styleClass="section-title"/>
+            <TableView fx:id="table" prefHeight="300" minHeight="160" minWidth="0">
+                <placeholder><Label text="Još nije napravljen nijedan backup."/></placeholder>
+                <columns>
+                    <TableColumn fx:id="startedColumn" text="Pokrenut" prefWidth="140" minWidth="90"/>
+                    <TableColumn fx:id="userColumn" text="Pokrenuo" prefWidth="150" minWidth="85"/>
+                    <TableColumn fx:id="fileColumn" text="Fajl" prefWidth="240" minWidth="100"/>
+                    <TableColumn fx:id="sizeColumn" text="Veličina" prefWidth="90" minWidth="60"/>
+                    <TableColumn fx:id="statusColumn" text="Status" prefWidth="100" minWidth="70"/>
+                    <TableColumn fx:id="noteColumn" text="Napomena" prefWidth="200" minWidth="80"/>
+                </columns>
+            </TableView>
+        </VBox>
+    </VBox>
+</ScrollPane>
