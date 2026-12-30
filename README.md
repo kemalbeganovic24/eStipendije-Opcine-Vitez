@@ -122,6 +122,14 @@ zahtjeve zaključanog konkursa ili ranije podnesene prijave.
 - Zaštita od dvostrukih prijava: jedan student ima jednu prijavu po konkursu
 - Pregled dokumenata u aplikaciji, odobravanje ili odbijanje uz napomenu
 
+#### Moje prijave (VES-122)
+
+Student na ekranu **Moje prijave** vidi svoje nacrte i podnesene prijave, trenutni status,
+konkurs i kategoriju. Podnesene prijave imaju broj protokola i vrijeme zaprimanja.
+Nakon objave rang-liste student vidi svoju poziciju, bodove i ishod dodjele.
+Prikazuje se posljednja objavljena verzija konačne liste za kategoriju, a do njene objave
+posljednja objavljena preliminarna lista. Dugme **Osvježi** ponovo učitava podatke.
+
 ### Raspodjela, bodovanje i rang-liste
 - Nasumična i ravnomjerna raspodjela prijava članovima komisije
 - Automatski izračun bodova iz konfigurabilnih pravila

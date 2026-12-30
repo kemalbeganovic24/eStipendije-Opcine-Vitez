@@ -33,6 +33,7 @@ public class MainController {
     private AssignedApplicationsController assignedApplicationsController;
     @FXML private Button competitionsItem;
     @FXML private Button applicationItem;
+    @FXML private Button myApplicationsItem;
     @FXML private Button applicationsListItem;
     @FXML private Button rankingItem;
     @FXML private Button tieBreakItem;
@@ -98,6 +99,8 @@ public class MainController {
         appealsItem.setManaged(canReview);
 
         boolean isStudent = user.role() == Role.STUDENT;
+        myApplicationsItem.setVisible(isStudent);
+        myApplicationsItem.setManaged(isStudent);
         myAppealsItem.setVisible(isStudent);
         myAppealsItem.setManaged(isStudent);
         candidateItem.setVisible(isStudent);
@@ -183,6 +186,14 @@ public class MainController {
         SessionUser user = Session.getCurrentUser();
         if (user != null && (user.role() == Role.ADMIN || user.role() == Role.KOMISIJA)) {
             loadPage(appealsItem, "appeals.fxml");
+        }
+    }
+
+    @FXML
+    private void onMyApplications() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.STUDENT) {
+            loadPage(myApplicationsItem, "my-applications.fxml");
         }
     }
 
