@@ -74,7 +74,7 @@ public final class ContractPdf {
         for (int index = 0; index < paragraphs.length; index++) {
             String paragraph = paragraphs[index].stripTrailing();
             if (index == 0 && !paragraph.isBlank()) {
-                for (String part : wrap(paragraph.strip(), bold, 15, width)) {
+                for (String part : PdfText.wrap(paragraph.strip(), bold, 15, width)) {
                     lines.add(new Line(part, true, true, 15));
                 }
                 continue;
@@ -85,27 +85,11 @@ public final class ContractPdf {
                 lines.add(new Line("", false, false, FONT_SIZE));
                 continue;
             }
-            for (String part : wrap(paragraph, font, FONT_SIZE, width)) {
+            for (String part : PdfText.wrap(paragraph, font, FONT_SIZE, width)) {
                 lines.add(new Line(part, heading, heading, FONT_SIZE));
             }
         }
         return lines;
-    }
-
-    private static List<String> wrap(String text, PDFont font, float size, float width) throws IOException {
-        List<String> result = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        for (String word : text.split(" ")) {
-            String candidate = current.isEmpty() ? word : current + " " + word;
-            if (font.getStringWidth(candidate) / 1000 * size > width && !current.isEmpty()) {
-                result.add(current.toString());
-                current = new StringBuilder(word);
-            } else {
-                current = new StringBuilder(candidate);
-            }
-        }
-        result.add(current.toString());
-        return result;
     }
 
     private static PDFont font(PDDocument document, String resource) throws IOException {

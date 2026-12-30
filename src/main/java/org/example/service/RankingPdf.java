@@ -22,7 +22,7 @@ public final class RankingPdf {
     private static final String ORGANIZATION = "POVJERENSTVO/KOMISIJA ZA DODJELU STUDENTSKIH STIPENDIJA";
     private static final String[] HEADERS = {"R/br.", "Prezime i ime", "Prosjek", "God. studija", "Fakultet",
             "Prihod po članu", "Ukupan broj bodova", "Status", "Napomena (izjednačenje)"};
-    private static final float[] WIDTHS = {34, 140, 44, 48, 150, 62, 62, 56, 174};
+    private static final float[] WIDTHS = {34, 140, 44, 48, 150, 62, 84, 56, 152};
     private static final float[] HEADER_COLOR = {0.57f, 0.82f, 0.31f};
 
     private RankingPdf() {}
@@ -49,17 +49,23 @@ public final class RankingPdf {
                         text(out, bold, 10, MARGIN, y - 26, ORGANIZATION);
                         float headerY = y - 40;
                         if (number != null && !number.isBlank()) {
-                            text(out, regular, 10, MARGIN, headerY, "Broj: " + number.strip());
-                            headerY -= 14;
+                            for (String part : PdfText.wrap("Broj: " + number.strip(), regular, 10, sum() - logoWidth - 8)) {
+                                text(out, regular, 10, MARGIN, headerY, part);
+                                headerY -= 14;
+                            }
                         }
                         text(out, regular, 10, MARGIN, headerY,
                                 "Dana, " + DateTimes.formatDate(DateTimes.nowUtc()) + " g.");
-                        y -= logoHeight + 24;
-                        text(out, bold, 11, MARGIN, y - 11, "PREDMET: " + title);
-                        y -= 20;
+                        y = Math.min(y - logoHeight, headerY) - 24;
+                        for (String part : PdfText.wrap("PREDMET: " + title, bold, 11, sum())) {
+                            text(out, bold, 11, MARGIN, y - 11, part);
+                            y -= 20;
+                        }
                         for (String line : info) {
-                            text(out, regular, 9, MARGIN, y - 9, line);
-                            y -= 13;
+                            for (String part : PdfText.wrap(line, regular, 9, sum())) {
+                                text(out, regular, 9, MARGIN, y - 9, part);
+                                y -= 13;
+                            }
                         }
                         y -= 8;
                         first = false;
