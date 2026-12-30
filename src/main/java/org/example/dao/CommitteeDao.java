@@ -10,6 +10,12 @@ import java.util.List;
 
 /** Imenovanje članova komisije na konkurs (tabela clanovi_komisije_konkursa). */
 public final class CommitteeDao {
+    private static final String ACTIVE_REVIEWERS = """
+            FROM clanovi_komisije_konkursa c
+            JOIN korisnici u ON u.id = c.korisnik_id
+            JOIN uloge r ON r.id = u.uloga_id
+            WHERE c.konkurs_id = ? AND c.aktivan = TRUE AND u.aktivan = TRUE AND r.sifra = 'KOMISIJA'
+            """;
 
     public List<KomisijaClan> findByCompetitionId(Connection connection, long competitionId) throws SQLException {
         return JdbcQueries.findAll(connection, """
@@ -23,22 +29,16 @@ public final class CommitteeDao {
 
     public record ActiveReviewer(long id, String name) {}
 
-    /** Zaključava aktivna imenovanja i korisničke račune za trajanje raspodjele. */
+    /** Zaključava aktivna imenovanja i korisničke račune do kraja transakcije. */
     public List<ActiveReviewer> lockActiveReviewers(Connection connection, long competitionId) throws SQLException {
-        return JdbcQueries.findAll(connection, """
-                SELECT u.id, u.ime, u.prezime
-                FROM clanovi_komisije_konkursa c
-                JOIN korisnici u ON u.id = c.korisnik_id
-                JOIN uloge r ON r.id = u.uloga_id
-                WHERE c.konkurs_id = ? AND c.aktivan = TRUE AND u.aktivan = TRUE AND r.sifra = 'KOMISIJA'
-                ORDER BY u.id FOR UPDATE
-                """, row -> new ActiveReviewer(row.getLong(1), row.getString(2) + " " + row.getString(3)),
+        return JdbcQueries.findAll(connection, "SELECT u.id, u.ime, u.prezime " + ACTIVE_REVIEWERS
+                + "ORDER BY u.id FOR UPDATE",
+                row -> new ActiveReviewer(row.getLong(1), row.getString(2) + " " + row.getString(3)),
                 competitionId);
     }
 
     public int countActive(Connection connection, long competitionId) throws SQLException {
-        return JdbcQueries.findOne(connection,
-                "SELECT COUNT(*) FROM clanovi_komisije_konkursa WHERE konkurs_id = ? AND aktivan = TRUE",
+        return JdbcQueries.findOne(connection, "SELECT COUNT(*) " + ACTIVE_REVIEWERS,
                 row -> row.getInt(1), competitionId).orElse(0);
     }
 

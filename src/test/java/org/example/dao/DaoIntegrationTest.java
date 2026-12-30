@@ -948,6 +948,19 @@ class DaoIntegrationTest {
 
 
     @Test
+    void disabledReviewerIsExcludedFromCommitteeCountAndDistribution() throws SQLException {
+        Fixture fixture = insertDraft();
+        long competitionId = fixture.competition().getId();
+        var committee = new CommitteeDao();
+        appointReviewer(competitionId, fixture.reviewer());
+        assertEquals(1, committee.countActive(connection, competitionId));
+
+        assertTrue(users.deactivate(connection, fixture.reviewer()));
+        assertEquals(0, committee.countActive(connection, competitionId));
+        assertTrue(committee.lockActiveReviewers(connection, competitionId).isEmpty());
+    }
+
+    @Test
     void createsDistributedAssignmentAndAuditOnRealMysql() throws SQLException {
         Fixture fixture = insertDraft();
         submit(fixture);
