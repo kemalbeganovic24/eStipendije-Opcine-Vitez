@@ -45,10 +45,17 @@ class RankingServiceTest {
             RunScript.execute(keeper, sql);
         }
         service = new RankingService(() -> DriverManager.getConnection(url));
-        User user = new User(1, "Test", "Administrator", "admin", "admin@example.com", "hash", true);
-        user.setId(7L);
-        Session.setCurrentUser(new AuthUser(user, Role.ADMIN));
-        admin = Session.getCurrentUser();
+        admin = login(7L, Role.ADMIN);
+    }
+
+    private static SessionUser login(long id, Role role) {
+        User user = new User();
+        user.setId(id);
+        user.setKorisnickoIme("test" + id);
+        user.setIme("Test");
+        user.setPrezime("Korisnik");
+        Session.setCurrentUser(new AuthUser(user, role));
+        return Session.getCurrentUser();
     }
 
     @AfterEach
@@ -211,6 +218,101 @@ class RankingServiceTest {
         assertEquals("P-6", rows.getFirst().protocol());
         assertEquals("OSTVARIO", rows.getFirst().status());
         assertEquals(List.of(first.listId()), service.versions(admin, 10).stream().map(ListInfo::id).toList());
+    }
+
+    @ParameterizedTest
+    @EnumSource(ListType.class)
+    void draftMustBeConfirmedBeforePublicationAndKeepsBothAdministrators(ListType type) throws SQLException {
+        long id = service.generate(admin, 10, type).listId();
+        var items = service.items(admin, id);
+        assertPublication(id, "NACRT", null, null);
+
+        assertThrows(IllegalArgumentException.class, () -> service.publish(admin, id));
+        assertPublication(id, "NACRT", null, null);
+
+        service.confirm(admin, id);
+        assertPublication(id, "POTVRDJENA", admin.id(), null);
+        var publisher = login(8L, Role.ADMIN);
+        assertThrows(IllegalArgumentException.class, () -> service.confirm(publisher, id));
+        assertPublication(id, "POTVRDJENA", admin.id(), null);
+
+        service.publish(publisher, id);
+        assertPublication(id, "OBJAVLJENA", admin.id(), publisher.id());
+        assertEquals(items, service.items(publisher, id));
+    }
+
+    @ParameterizedTest
+    @EnumSource(ListType.class)
+    void publishedRankingCannotBeReconfirmedOrRepublished(ListType type) throws SQLException {
+        long id = service.generate(admin, 10, type).listId();
+        service.confirm(admin, id);
+        service.publish(admin, id);
+        var versions = service.versions(admin, 10);
+        var items = service.items(admin, id);
+
+        var other = login(8L, Role.ADMIN);
+        assertThrows(IllegalArgumentException.class, () -> service.confirm(other, id));
+        assertThrows(IllegalArgumentException.class, () -> service.publish(other, id));
+        assertPublication(id, "OBJAVLJENA", admin.id(), admin.id());
+        assertEquals(versions, service.versions(other, 10));
+        assertEquals(items, service.items(other, id));
+    }
+
+    @Test
+    void missingListCannotChangeAnExistingDraftOrConfirmedList() throws SQLException {
+        long id = service.generate(admin, 10, KONACNA).listId();
+        assertThrows(IllegalArgumentException.class, () -> service.confirm(admin, id + 1));
+        assertPublication(id, "NACRT", null, null);
+        service.confirm(admin, id);
+        assertThrows(IllegalArgumentException.class, () -> service.publish(admin, id + 1));
+        assertPublication(id, "POTVRDJENA", admin.id(), null);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"KOMISIJA", "STUDENT"})
+    void onlyAdministratorsCanConfirmOrPublish(Role role) throws SQLException {
+        long draft = service.generate(admin, 10, PRELIMINARNA).listId();
+        long confirmed = service.generate(admin, 20, KONACNA).listId();
+        service.confirm(admin, confirmed);
+
+        var actor = login(9L, role);
+        assertThrows(SecurityException.class, () -> service.confirm(actor, draft));
+        assertThrows(SecurityException.class, () -> service.publish(actor, confirmed));
+        assertPublication(draft, "NACRT", null, null);
+        assertPublication(confirmed, "POTVRDJENA", admin.id(), null);
+    }
+
+    @Test
+    void absentExpiredOrReplacedAdminSessionCannotConfirmOrPublish() throws SQLException {
+        long draft = service.generate(admin, 10, PRELIMINARNA).listId();
+        long confirmed = service.generate(admin, 20, KONACNA).listId();
+        service.confirm(admin, confirmed);
+
+        Session.clear();
+        assertThrows(SecurityException.class, () -> service.confirm(null, draft));
+        assertThrows(SecurityException.class, () -> service.publish(null, confirmed));
+        assertThrows(SecurityException.class, () -> service.confirm(admin, draft));
+        assertThrows(SecurityException.class, () -> service.publish(admin, confirmed));
+        login(admin.id(), Role.ADMIN);
+        assertThrows(SecurityException.class, () -> service.confirm(admin, draft));
+        assertThrows(SecurityException.class, () -> service.publish(admin, confirmed));
+        assertPublication(draft, "NACRT", null, null);
+        assertPublication(confirmed, "POTVRDJENA", admin.id(), null);
+    }
+
+    private void assertPublication(long id, String status, Long confirmedBy, Long publishedBy) throws SQLException {
+        try (var ps = keeper.prepareStatement("""
+                SELECT status, potvrdio_korisnik_id, objavio_korisnik_id
+                FROM rang_liste WHERE id = ?
+                """)) {
+            ps.setLong(1, id);
+            try (var row = ps.executeQuery()) {
+                assertTrue(row.next());
+                assertEquals(status, row.getString("status"));
+                assertEquals(confirmedBy, row.getObject("potvrdio_korisnik_id", Long.class));
+                assertEquals(publishedBy, row.getObject("objavio_korisnik_id", Long.class));
+            }
+        }
     }
 
     private static void assertCutoff(List<Row> rows, String winner, String below, String rule) {
