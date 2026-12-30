@@ -29,10 +29,20 @@
                     onAction="#onApplicationsList"/>
             <Button fx:id="rankingItem" text="Rang-liste" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onRanking"/>
+            <Button fx:id="tieBreakItem" text="Pravila izjednačenja" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onTieBreakRules"/>
             <Button fx:id="appealsItem" text="Žalbe" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onAppeals"/>
             <Button fx:id="myAppealsItem" text="Moje žalbe" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onMyAppeals"/>
+            <Button fx:id="contractsItem" text="Ugovori" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onContracts"/>
+            <Button fx:id="paymentsItem" text="Isplate" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onPayments"/>
+            <Button fx:id="auditItem" text="Audit log" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onAuditLog"/>
+            <Button fx:id="backupItem" text="Backup" styleClass="sidebar-item" maxWidth="Infinity"
+                    onAction="#onBackups"/>
             <Button fx:id="candidateItem" text="Podaci kandidata" styleClass="sidebar-item" maxWidth="Infinity"
                     onAction="#onCandidate"/>
             <Button fx:id="profileItem" text="Moj profil" styleClass="sidebar-item" maxWidth="Infinity"

@@ -37,6 +37,8 @@ public class RankingController {
     @FXML private Label entryCount;
     @FXML private Button generateButton;
     @FXML private Button viewButton;
+    @FXML private Button confirmButton;
+    @FXML private Button publishButton;
     @FXML private ComboBox<Choice<Konkurs>> competitionBox;
     @FXML private ComboBox<Choice<Kategorija>> categoryBox;
     @FXML private ComboBox<Choice<ListInfo>> versionBox;
@@ -88,6 +90,18 @@ public class RankingController {
         }
         generateButton.disableProperty().bind(categoryBox.valueProperty().isNull());
         viewButton.disableProperty().bind(versionBox.valueProperty().isNull());
+        if (actor.role() == Role.ADMIN) {
+            confirmButton.setVisible(true);
+            confirmButton.setManaged(true);
+            publishButton.setVisible(true);
+            publishButton.setManaged(true);
+            confirmButton.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                    () -> versionBox.getValue() == null || !"NACRT".equals(versionBox.getValue().value().status()),
+                    versionBox.valueProperty()));
+            publishButton.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                    () -> versionBox.getValue() == null || !"POTVRDJENA".equals(versionBox.getValue().value().status()),
+                    versionBox.valueProperty()));
+        }
         loadCompetitions();
     }
 
@@ -213,22 +227,63 @@ public class RankingController {
         if (category == null || !generateButton.isVisible()) {
             return;
         }
-        ButtonType confirm = new ButtonType("Generiši", ButtonBar.ButtonData.OK_DONE);
+        ButtonType preliminary = new ButtonType("Preliminarna", ButtonBar.ButtonData.OK_DONE);
+        ButtonType finalList = new ButtonType("Konačna", ButtonBar.ButtonData.OTHER);
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
                 "Nova verzija se sprema kao nacrt. Postojeće verzije ostaju nepromijenjene.",
-                confirm, new ButtonType("Odustani", ButtonBar.ButtonData.CANCEL_CLOSE));
+                preliminary, finalList, new ButtonType("Odustani", ButtonBar.ButtonData.CANCEL_CLOSE));
         alert.initOwner(screen.getScene().getWindow());
         alert.setHeaderText("Generisati rang-listu za kategoriju \"" + category.value().getNaziv() + "\"?");
         alert.setTitle("Nova rang-lista");
         ThemeManager.apply(alert.getDialogPane());
-        if (alert.showAndWait().orElse(null) != confirm) {
+        var choice = alert.showAndWait().orElse(null);
+        if (choice != preliminary && choice != finalList) {
             return;
         }
+        RankingService.ListType type = choice == finalList
+                ? RankingService.ListType.KONACNA : RankingService.ListType.PRELIMINARNA;
         long id = category.value().getId();
-        AccountTask.run(screen, statusMessage,
-                () -> service.generate(actor, id, RankingService.ListType.PRELIMINARNA), generated -> {
-                    loadVersions(generated.listId(), "Generisana rang-lista, verzija " + generated.version() + ".");
-                });
+        AccountTask.run(screen, statusMessage, () -> service.generate(actor, id, type), generated -> {
+            loadVersions(generated.listId(), "Generisana rang-lista, verzija " + generated.version() + ".");
+        });
+    }
+
+    @FXML
+    private void onConfirm() {
+        changeStatus("Potvrditi listu?", "Potvrđena lista se više ne može mijenjati. Nakon toga je može objaviti administrator.",
+                "Potvrdi", true, "Lista je potvrđena.");
+    }
+
+    @FXML
+    private void onPublish() {
+        changeStatus("Objaviti listu?", "Objavljena lista je trajni snapshot i postaje vidljiva (žalbe, ugovori). Ovo se ne može vratiti.",
+                "Objavi", false, "Lista je objavljena.");
+    }
+
+    private void changeStatus(String header, String text, String button, boolean confirmStep, String done) {
+        var version = versionBox.getValue();
+        if (version == null) {
+            return;
+        }
+        ButtonType ok = new ButtonType(button, ButtonBar.ButtonData.OK_DONE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, text, ok,
+                new ButtonType("Odustani", ButtonBar.ButtonData.CANCEL_CLOSE));
+        alert.initOwner(screen.getScene().getWindow());
+        alert.setHeaderText(header);
+        alert.setTitle("Rang-lista");
+        ThemeManager.apply(alert.getDialogPane());
+        if (alert.showAndWait().orElse(null) != ok) {
+            return;
+        }
+        long id = version.value().id();
+        AccountTask.run(screen, statusMessage, () -> {
+            if (confirmStep) {
+                service.confirm(actor, id);
+            } else {
+                service.publish(actor, id);
+            }
+            return null;
+        }, ignored -> loadVersions(id, done));
     }
 
     private void clearList() {

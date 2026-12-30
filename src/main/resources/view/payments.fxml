@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.PaymentsController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Isplate" styleClass="page-title"/>
+            <Label fx:id="count" text="0 od 0" styleClass="badge"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Osvježi" onAction="#onRefresh" styleClass="quiet"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <VBox styleClass="card" spacing="10" minWidth="0">
+            <FlowPane hgap="10" vgap="8" alignment="CENTER_LEFT">
+                <ComboBox fx:id="statusFilter" prefWidth="160"/>
+                <Button text="Napravi raspored rata…" onAction="#onSchedule" styleClass="primary"/>
+                <Button fx:id="paidButton" text="Označi isplaćenom…" onAction="#onPaid" disable="true"/>
+                <Button fx:id="cancelButton" text="Otkaži ratu" onAction="#onCancel" disable="true"/>
+            </FlowPane>
+            <TableView fx:id="table" prefHeight="380" minHeight="200" minWidth="0">
+                <placeholder><Label text="Nema evidentiranih rata."/></placeholder>
+                <columns>
+                    <TableColumn fx:id="contractColumn" text="Ugovor" prefWidth="120" minWidth="80"/>
+                    <TableColumn fx:id="studentColumn" text="Student" prefWidth="160" minWidth="85"/>
+                    <TableColumn fx:id="numberColumn" text="Rata" prefWidth="55" minWidth="45"/>
+                    <TableColumn fx:id="amountColumn" text="Iznos" prefWidth="100" minWidth="70"/>
+                    <TableColumn fx:id="plannedColumn" text="Planirano za" prefWidth="105" minWidth="80"/>
+                    <TableColumn fx:id="statusColumn" text="Status" prefWidth="95" minWidth="70"/>
+                    <TableColumn fx:id="paidColumn" text="Isplaćeno" prefWidth="130" minWidth="85"/>
+                    <TableColumn fx:id="referenceColumn" text="Referenca" prefWidth="160" minWidth="80"/>
+                </columns>
+            </TableView>
+        </VBox>
+    </VBox>
+</ScrollPane>

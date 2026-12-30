@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.TieBreakRulesController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <Label text="Pravila izjednačenja" styleClass="page-title"/>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <VBox styleClass="card" spacing="10">
+            <VBox spacing="5">
+                <Label text="Konkurs" styleClass="field-label"/>
+                <ComboBox fx:id="competitionFilter" prefWidth="360"/>
+            </VBox>
+            <Label fx:id="info" styleClass="secondary" wrapText="true"/>
+        </VBox>
+
+        <VBox styleClass="card" spacing="10" minWidth="0">
+            <Label text="Pravila po prioritetu" styleClass="section-title"/>
+            <TableView fx:id="table" prefHeight="260" minHeight="160" minWidth="0">
+                <placeholder><Label text="Nema postavljenih pravila."/></placeholder>
+                <columns>
+                    <TableColumn fx:id="categoryColumn" text="Kategorija" prefWidth="260" minWidth="100"/>
+                    <TableColumn fx:id="priorityColumn" text="Prioritet" prefWidth="90" minWidth="60"/>
+                    <TableColumn fx:id="ruleColumn" text="Pravilo" prefWidth="320" minWidth="120"/>
+                </columns>
+            </TableView>
+        </VBox>
+    </VBox>
+</ScrollPane>

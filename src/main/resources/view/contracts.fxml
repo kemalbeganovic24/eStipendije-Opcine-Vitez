@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.example.controller.ContractsController"
+            fitToWidth="true" hbarPolicy="NEVER">
+    <VBox fx:id="screen" spacing="14" minWidth="0">
+        <padding><Insets right="5" bottom="10"/></padding>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Label text="Ugovori" styleClass="page-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Osvježi" onAction="#onRefresh" styleClass="quiet"/>
+        </HBox>
+
+        <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+               visible="false" managed="false"/>
+
+        <TabPane styleClass="competition-tabs" tabClosingPolicy="UNAVAILABLE" minWidth="0">
+            <Tab text="Ugovori">
+                <VBox styleClass="card" spacing="10" minWidth="0">
+                    <FlowPane hgap="8" vgap="8">
+                        <Button fx:id="pdfButton" text="Generiši PDF" onAction="#onGeneratePdf" styleClass="primary"/>
+                        <Button fx:id="downloadButton" text="Preuzmi PDF" onAction="#onDownloadPdf"/>
+                        <Button fx:id="signedButton" text="Potpisan…" onAction="#onSigned"/>
+                        <Button fx:id="activateButton" text="Aktiviraj" onAction="#onActivate"/>
+                        <Button fx:id="completeButton" text="Završi" onAction="#onComplete"/>
+                        <Button fx:id="terminateButton" text="Raskini" onAction="#onTerminate"/>
+                    </FlowPane>
+                    <TableView fx:id="contractTable" prefHeight="320" minHeight="180" minWidth="0">
+                        <placeholder><Label text="Još nema ugovora. Kreirajte ih u tabu Dobitnici."/></placeholder>
+                        <columns>
+                            <TableColumn fx:id="numberColumn" text="Broj" prefWidth="120" minWidth="80"/>
+                            <TableColumn fx:id="studentColumn" text="Student" prefWidth="150" minWidth="85"/>
+                            <TableColumn fx:id="categoryColumn" text="Konkurs / kategorija" prefWidth="230" minWidth="100"/>
+                            <TableColumn fx:id="monthlyColumn" text="Mjesečno" prefWidth="90" minWidth="70"/>
+                            <TableColumn fx:id="installmentsColumn" text="Rata" prefWidth="50" minWidth="40"/>
+                            <TableColumn fx:id="totalColumn" text="Ukupno" prefWidth="100" minWidth="70"/>
+                            <TableColumn fx:id="dateColumn" text="Datum" prefWidth="95" minWidth="70"/>
+                            <TableColumn fx:id="contractStatusColumn" text="Status" prefWidth="130" minWidth="80"/>
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+            <Tab text="Dobitnici bez ugovora">
+                <VBox styleClass="card" spacing="10" minWidth="0">
+                    <Label text="Dobitnici na objavljenoj konačnoj listi koji još nemaju ugovor" styleClass="secondary"
+                           wrapText="true"/>
+                    <HBox spacing="8">
+                        <Button fx:id="createButton" text="Kreiraj ugovor…" onAction="#onCreate" styleClass="primary"/>
+                    </HBox>
+                    <TableView fx:id="candidateTable" prefHeight="320" minHeight="180" minWidth="0">
+                        <placeholder><Label text="Nema dobitnika bez ugovora (ili konačna lista nije objavljena)."/></placeholder>
+                        <columns>
+                            <TableColumn fx:id="candStudentColumn" text="Student" prefWidth="170" minWidth="85"/>
+                            <TableColumn fx:id="candCompetitionColumn" text="Konkurs" prefWidth="220" minWidth="100"/>
+                            <TableColumn fx:id="candCategoryColumn" text="Kategorija" prefWidth="170" minWidth="85"/>
+                            <TableColumn fx:id="candPositionColumn" text="Pozicija" prefWidth="110" minWidth="70"/>
+                            <TableColumn fx:id="candAccountColumn" text="Račun" prefWidth="100" minWidth="70"/>
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+            <Tab text="Šabloni">
+                <VBox styleClass="card" spacing="10" minWidth="0">
+                    <FlowPane hgap="8" vgap="8">
+                        <Button text="Novi šablon…" onAction="#onNewTemplate" styleClass="primary"/>
+                        <Button text="Nova verzija odabranog…" onAction="#onNewVersion"/>
+                        <Button text="Pregled PDF" onAction="#onPreviewTemplate"/>
+                        <Button fx:id="deactivateButton" text="Deaktiviraj" onAction="#onDeactivateTemplate"/>
+                    </FlowPane>
+                    <TableView fx:id="templateTable" prefHeight="150" minHeight="110" minWidth="0">
+                        <placeholder><Label text="Nema šablona. Kliknite Novi šablon za zadani primjer."/></placeholder>
+                        <columns>
+                            <TableColumn fx:id="tplNameColumn" text="Naziv" prefWidth="250" minWidth="100"/>
+                            <TableColumn fx:id="tplVersionColumn" text="Verzija" prefWidth="70" minWidth="60"/>
+                            <TableColumn fx:id="tplActiveColumn" text="Status" prefWidth="90" minWidth="70"/>
+                            <TableColumn fx:id="tplCreatedColumn" text="Kreiran" prefWidth="140" minWidth="90"/>
+                        </columns>
+                    </TableView>
+                    <TextArea fx:id="templatePreview" prefRowCount="12" editable="false" wrapText="true"/>
+                </VBox>
+            </Tab>
+        </TabPane>
+    </VBox>
+</ScrollPane>

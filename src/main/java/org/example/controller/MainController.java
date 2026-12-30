@@ -35,6 +35,11 @@ public class MainController {
     @FXML private Button applicationItem;
     @FXML private Button applicationsListItem;
     @FXML private Button rankingItem;
+    @FXML private Button tieBreakItem;
+    @FXML private Button contractsItem;
+    @FXML private Button paymentsItem;
+    @FXML private Button auditItem;
+    @FXML private Button backupItem;
     @FXML private Button appealsItem;
     @FXML private Button myAppealsItem;
 
@@ -79,6 +84,16 @@ public class MainController {
         rankingItem.setVisible(canReview);
         rankingItem.setManaged(canReview);
 
+        tieBreakItem.setVisible(canReview);
+        tieBreakItem.setManaged(canReview);
+        contractsItem.setVisible(isAdmin);
+        contractsItem.setManaged(isAdmin);
+        paymentsItem.setVisible(isAdmin);
+        paymentsItem.setManaged(isAdmin);
+        auditItem.setVisible(isAdmin);
+        auditItem.setManaged(isAdmin);
+        backupItem.setVisible(isAdmin);
+        backupItem.setManaged(isAdmin);
         appealsItem.setVisible(canReview);
         appealsItem.setManaged(canReview);
 
@@ -130,6 +145,38 @@ public class MainController {
         }
     }
 
+
+    @FXML
+    private void onTieBreakRules() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && (user.role() == Role.ADMIN || user.role() == Role.KOMISIJA)) {
+            loadPage(tieBreakItem, "tie-break-rules.fxml");
+        }
+    }
+
+    @FXML
+    private void onContracts() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.ADMIN) loadPage(contractsItem, "contracts.fxml");
+    }
+
+    @FXML
+    private void onPayments() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.ADMIN) loadPage(paymentsItem, "payments.fxml");
+    }
+
+    @FXML
+    private void onAuditLog() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.ADMIN) loadPage(auditItem, "audit-log.fxml");
+    }
+
+    @FXML
+    private void onBackups() {
+        SessionUser user = Session.getCurrentUser();
+        if (user != null && user.role() == Role.ADMIN) loadPage(backupItem, "backups.fxml");
+    }
 
     @FXML
     private void onAppeals() {

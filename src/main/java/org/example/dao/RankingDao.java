@@ -52,6 +52,22 @@ public final class RankingDao {
                 """, categoryId, version, type, creatorId);
     }
 
+    /** Potvrda nacrta; ostala pravila (ko smije, prazna lista) provodi baza. */
+    public boolean confirm(Connection c, long listId, long userId) throws SQLException {
+        return JdbcQueries.modify(c, """
+                UPDATE rang_liste SET status = 'POTVRDJENA', potvrdio_korisnik_id = ?
+                WHERE id = ? AND status = 'NACRT'
+                """, userId, listId);
+    }
+
+    /** Objava potvrđene liste; datum objave postavlja baza. */
+    public boolean publish(Connection c, long listId, long userId) throws SQLException {
+        return JdbcQueries.modify(c, """
+                UPDATE rang_liste SET status = 'OBJAVLJENA', objavio_korisnik_id = ?
+                WHERE id = ? AND status = 'POTVRDJENA'
+                """, userId, listId);
+    }
+
     public long insertItem(Connection c, long listId, long applicationId, int position, BigDecimal total,
                            Candidate candidate, String status, String tieBreaker) throws SQLException {
         return JdbcQueries.insert(c, """

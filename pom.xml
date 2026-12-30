@@ -6,7 +6,7 @@
 
     <groupId>org.example</groupId>
     <artifactId>VitezeStipendija</artifactId>
-    <version>0.8.0</version>
+    <version>0.8.2</version>
 
     <properties>
         <maven.compiler.source>27</maven.compiler.source>
@@ -119,6 +119,24 @@
                 <configuration>
                     <mainClass>org.example.Main</mainClass>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-runtime-dependencies</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <outputDirectory>${project.build.directory}/installer-input</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
