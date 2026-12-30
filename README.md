@@ -474,6 +474,21 @@ pada ako Surefire ne pronađe nijedan test.
 
 Validacija PDF-a dio je redovnih testova. Zasebno se pokreće naredbom `.\mvnw.cmd "-Dtest=PdfValidationTest" test`.
 
+#### Pokrivenost koda i integracijski testovi (VES-126)
+
+JaCoCo automatski mjeri pokrivenost pri pokretanju `test` i `verify`. Svako pokretanje zamjenjuje prethodne podatke iste grupe. Naredba `clean` briše oba izvještaja.
+
+| Grupa | Maven (Windows) | JaCoCo izvještaj | GitHub Actions artefakt |
+| --- | --- | --- | --- |
+| Redovni JUnit testovi | `.\mvnw.cmd test` | `target/site/jacoco/index.html` | `jacoco` |
+| MySQL integracijski testovi | `.\mvnw.cmd -Pintegration test` | `target/site/jacoco-integration/index.html` | `jacoco-integration` |
+
+Na Linuxu i macOS-u koristite `./mvnw` umjesto `.\mvnw.cmd`. Za pregled na GitHubu preuzmite odgovarajući ZIP iz **Actions → CI → Artifacts**, raspakujte ga i otvorite `index.html`. Odaberite paket pa klasu. Kolona **Missed** uz **Methods** pokazuje broj nepokrivenih metoda. Klik na metodu vodi na izvorni kod. Crveni romb označava da nijedna grana nije izvršena, a žuti da je izvršen samo dio grana. Uz HTML se generišu `jacoco.xml` i `jacoco.csv`.
+
+Profil `integration` pokreće samo testove za DAO, nacrte, uvoz, podnošenje, jedinstvenost prijave i verzije priloga na lokalnom MySQL-u. Za svako pokretanje pripremite **svježu, zasebnu** bazu `estipendija_ves43_test` na `127.0.0.1` s korisnikom `ves43_tester` i demo podacima prema uputama za VES-46 ispod. Postavite `VES43_TEST_PORT` i `VES43_TEST_PASSWORD`. Testovi mijenjaju podatke. Rezultati su u `target/integration-reports/`. Provjere koje zahtijevaju Aiven, R2, JavaFX integracijsko okruženje ili drugačije podatke pokreću se zasebno.
+
+Ako test padne nakon pokretanja agenta, iz sačuvanih podataka možete generisati izvještaj bez ponavljanja testova naredbom `.\mvnw.cmd jacoco:report` ili `.\mvnw.cmd -Pintegration jacoco:report`.
+
 **Uvoz prijava iz CSV-a i Excela (VES-47)**
 
 1. Kao administrator otvorite **Lista prijava → Uvezi prijave**. Odaberite otvoreni konkurs i aktivnu kategoriju za cijelu datoteku.
@@ -538,7 +553,9 @@ JavaFX test priloga koristi simulirani izbor datoteka i radi bez povezivanja na 
 - **Kompajliranje:** korak `Compile application and tests` izvršava `./mvnw -B test-compile`.
 - **Testovi:** korak `Run JUnit tests` izvršava `./mvnw -B test`. Ako kompajliranje padne, testovi se preskaču; greška kompajliranja ili pad testa označava CI kao neuspješan.
 - **JUnit izvještaj:** `Publish JUnit test report` se izvršava uz `if: always()`, čak i nakon greške. Iz `target/surefire-reports/*.xml` prikazuje broj uspješnih, neuspješnih i preskočenih testova te pojedinačne rezultate u Actions sažetku i PR provjeri `JUnit test results`. Nedostatak XML izvještaja također označava korak neuspješnim, a ne kao prolazak testova.
-- **Pakovanje:** nakon uspješnih prethodnih koraka, `Package application JAR` izvršava `./mvnw -B package -DskipTests`, bez ponavljanja već izvršenih testova. Nastaje `target/VitezeStipendija-1.0-SNAPSHOT.jar` s manifestom `Main-Class: org.example.Main`.
+- **Integracijski testovi** se izvršavaju u zasebnom poslu `MySQL integration tests`. GitHub Actions pokreće privremeni MySQL 8.0, učitava shemu, trigere i demo podatke iz `db/` te izvršava `./mvnw -B -Pintegration test`. Posao ne zahtijeva pristupne podatke za vanjske servise.
+- **JaCoCo** u sažetku svakog posla prikazuje pokrivene i nepokrivene linije, metode i grane. Detaljni izvještaji se objavljuju i nakon pada testa ako je agent zapisao podatke. Pad testa i dalje označava posao neuspješnim. Release workflow objavljuje izvještaj redovnih testova kao Actions artefakt.
+- **Pakovanje** u poslu `Build and verify` izvršava `./mvnw -B package -DskipTests -Djacoco.skip=true` bez ponavljanja testova i analize. Nastaje `target/VitezeStipendija-*.jar` s manifestom `Main-Class: org.example.Main`.
 - **Okruženje:** `ubuntu-26.04`, Temurin JDK 27 i keširanje Maven zavisnosti u oba workflowa.
 - **Status:** badge na vrhu README-a prikazuje stanje zadnjeg builda
 - **CD:** korak `Upload application JAR` koristi `actions/upload-artifact@v4` i `if: success()` za objavu `target/VitezeStipendija-*.jar` pod nazivom `VitezeStipendija-jar`. Ako kompajliranje, testovi ili drugi prethodni koraci padnu, upload se preskače. Ako JAR nedostaje, upload korak prijavljuje grešku.

@@ -15,6 +15,7 @@
         <javafx.version>27.0.1</javafx.version>
         <junit.version>5.14.2</junit.version>
         <test.excluded.groups>integration</test.excluded.groups>
+        <coverage.name>jacoco</coverage.name>
     </properties>
 
     <dependencies>
@@ -124,6 +125,32 @@
             </plugin>
 
             <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.15</version>
+                <configuration>
+                    <destFile>${project.build.directory}/${coverage.name}.exec</destFile>
+                    <dataFile>${project.build.directory}/${coverage.name}.exec</dataFile>
+                    <outputDirectory>${project.reporting.outputDirectory}/${coverage.name}</outputDirectory>
+                    <append>false</append>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>coverage-report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.14.1</version>
@@ -157,4 +184,46 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>integration</id>
+            <properties>
+                <test.excluded.groups/>
+                <coverage.name>jacoco-integration</coverage.name>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <groups>integration</groups>
+                            <!-- Only tests designed for the disposable local MySQL fixture. -->
+                            <includes>
+                                <include>**/DaoIntegrationTest.java</include>
+                                <include>**/ApplicationDraftIntegrationTest.java</include>
+                                <include>**/ApplicationImportIntegrationTest.java</include>
+                                <include>**/ApplicationSubmitIntegrationTest.java</include>
+                                <include>**/ApplicationUniquenessIntegrationTest.java</include>
+                                <include>**/Ves44DatabaseIntegrationTest.java</include>
+                            </includes>
+                            <!-- Draft checks that demo.amar has no draft before Submit creates one. -->
+                            <runOrder>alphabetical</runOrder>
+                            <reportsDirectory>${project.build.directory}/integration-reports</reportsDirectory>
+                            <systemPropertyVariables>
+                                <estipendija.test.dao.port>${env.VES43_TEST_PORT}</estipendija.test.dao.port>
+                                <estipendija.test.dao.database>estipendija_ves43_test</estipendija.test.dao.database>
+                                <ves44.test.database>local</ves44.test.database>
+                            </systemPropertyVariables>
+                            <environmentVariables>
+                                <VES_DAO_TEST_USER>ves43_tester</VES_DAO_TEST_USER>
+                                <VES_DAO_TEST_PASSWORD>${env.VES43_TEST_PASSWORD}</VES_DAO_TEST_PASSWORD>
+                            </environmentVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
