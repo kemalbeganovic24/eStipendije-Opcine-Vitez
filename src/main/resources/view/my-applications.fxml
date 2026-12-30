@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="org.example.controller.MyApplicationsController"
+      fx:id="screen" spacing="14" minWidth="0">
+    <HBox alignment="CENTER_LEFT" spacing="10">
+        <Label text="Moje prijave" styleClass="page-title"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button text="Osvježi" onAction="#refresh" styleClass="quiet"/>
+    </HBox>
+    <Label fx:id="statusMessage" styleClass="status-message" wrapText="true" maxWidth="Infinity"
+           visible="false" managed="false"/>
+    <ScrollPane fitToWidth="true" hbarPolicy="NEVER" VBox.vgrow="ALWAYS" minWidth="0">
+        <VBox fx:id="applications" spacing="12" minWidth="0">
+            <padding><Insets right="5" bottom="10"/></padding>
+        </VBox>
+    </ScrollPane>
+</VBox>

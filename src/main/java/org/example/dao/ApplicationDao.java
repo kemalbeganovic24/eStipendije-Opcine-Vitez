@@ -3,6 +3,7 @@ package org.example.dao;
 import org.example.model.Application;
 import org.example.model.CiklusStudija;
 import org.example.model.StatusPrijave;
+import org.example.model.StudentApplicationResult;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -42,6 +43,39 @@ public final class ApplicationDao {
     public List<Application> findByStudentId(Connection connection, long studentId) throws SQLException {
         return JdbcQueries.findAll(connection, "SELECT * FROM prijave WHERE student_id = ? ORDER BY id",
                 ApplicationDao::map, studentId);
+    }
+
+    public List<StudentApplicationResult> findStudentResults(Connection connection, long userId) throws SQLException {
+        // Prvo biramo listu kategorije da izostanak prijave ne vrati rezultat sa starije liste.
+        return JdbcQueries.findAll(connection, """
+                SELECT k.naziv AS konkurs, k.akademska_godina, kat.naziv AS kategorija,
+                       p.broj_protokola, p.vrijeme_zaprimanja, p.status,
+                       rl.tip_liste, rl.verzija_broj, rl.datum_objave,
+                       st.pozicija, st.ukupno_bodova, st.status_stipendije
+                FROM studenti s
+                JOIN prijave p ON p.student_id = s.id
+                JOIN konkursi k ON k.id = p.konkurs_id
+                JOIN kategorije_stipendija kat ON kat.id = p.kategorija_id
+                LEFT JOIN rang_liste rl ON p.status NOT IN ('DRAFT', 'POVUCENA') AND rl.id = (
+                    SELECT r.id FROM rang_liste r
+                    WHERE r.kategorija_id = p.kategorija_id AND r.status = 'OBJAVLJENA'
+                    ORDER BY CASE WHEN r.tip_liste = 'KONACNA' THEN 0 ELSE 1 END, r.verzija_broj DESC
+                    LIMIT 1
+                )
+                LEFT JOIN rang_lista_stavke st ON st.rang_lista_id = rl.id AND st.prijava_id = p.id
+                WHERE s.korisnik_id = ?
+                ORDER BY k.akademska_godina DESC, p.id DESC
+                """, row -> {
+            String type = row.getString("tip_liste");
+            var list = type == null ? null : new StudentApplicationResult.PublishedList(
+                    "KONACNA".equals(type), row.getInt("verzija_broj"),
+                    row.getObject("datum_objave", LocalDateTime.class), row.getObject("pozicija", Integer.class),
+                    row.getBigDecimal("ukupno_bodova"), row.getString("status_stipendije"));
+            return new StudentApplicationResult(row.getString("konkurs"), row.getString("akademska_godina"),
+                    row.getString("kategorija"), row.getString("broj_protokola"),
+                    row.getObject("vrijeme_zaprimanja", LocalDateTime.class),
+                    JdbcQueries.readEnum(row, "status", StatusPrijave.class), list);
+        }, userId);
     }
 
     public Optional<Application> lockByJmbgAndCompetition(Connection connection, String jmbg, long competitionId)

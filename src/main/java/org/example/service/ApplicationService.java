@@ -23,6 +23,7 @@ import org.example.model.SessionUser;
 import org.example.model.StatusKonkursa;
 import org.example.model.StatusPrijave;
 import org.example.model.Student;
+import org.example.model.StudentApplicationResult;
 import org.example.model.SupplementRequest;
 import org.example.model.TipDokumenta;
 import org.example.service.ApplicationDraft.Changes;
@@ -82,6 +83,14 @@ public class ApplicationService {
             var now = DateTimes.nowUtc();
             return competitions.findByStatus(c, StatusKonkursa.OTVOREN).stream()
                     .filter(k -> DraftRules.open(k, now) && !unavailable.contains(k.getId())).toList();
+        }, connections);
+    }
+
+    public List<StudentApplicationResult> myResults(SessionUser actor) throws SQLException {
+        requireStudent(actor);
+        return AccountTransaction.runAuthorized(actor, c -> {
+            requireActiveStudent(c, actor);
+            return applications.findStudentResults(c, actor.id());
         }, connections);
     }
 
@@ -227,10 +236,14 @@ public class ApplicationService {
         }
     }
 
-    private Student owner(Connection c, SessionUser actor) throws SQLException {
+    private void requireActiveStudent(Connection c, SessionUser actor) throws SQLException {
         if (users.lockActiveAccount(c, actor.id(), Role.STUDENT).isEmpty()) {
             throw Authorization.accessDenied();
         }
+    }
+
+    private Student owner(Connection c, SessionUser actor) throws SQLException {
+        requireActiveStudent(c, actor);
         return students.findByUserId(c, actor.id())
                 .orElseThrow(() -> new IllegalArgumentException("Prvo popunite podatke studentskog profila."));
     }
