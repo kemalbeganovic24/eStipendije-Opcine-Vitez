@@ -3,7 +3,10 @@ package org.example.service;
 import org.example.dao.ScoreDao;
 import org.example.model.*;
 import org.example.util.Session;
+import org.example.util.DatabaseConnection;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -16,6 +19,7 @@ import static org.example.model.StatusKonkursa.*;
 import static org.example.model.StatusDodjele.*;
 import static org.example.model.StatusPrijave.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mockStatic;
 
 class CommitteeCompetitionAccessTest {
     private Connection database;
@@ -314,6 +318,90 @@ class CommitteeCompetitionAccessTest {
         assertThrows(SecurityException.class, () -> scores.calculate(student, 2));
         assertThrows(SecurityException.class, () -> read.list(actor));
         assertThrows(SecurityException.class, () -> read.list(null));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StatusPrijave.class, names = {"DRAFT", "POVUCENA", "KONACNA"})
+    void changeOfApplicationStatusAfterPreviewBlocksScoring(StatusPrijave status) throws SQLException {
+        var actor = login(7, Role.KOMISIJA);
+        assertTrue(scores.view(actor, 2).canCalculate());
+        execute("UPDATE prijave SET status='" + status + "' WHERE id=2");
+        assertFalse(scores.view(actor, 2).canCalculate());
+        assertThrows(IllegalArgumentException.class, () -> scores.calculate(actor, 2));
+        assertEquals(0, count("bodovi_prijave"));
+        assertEquals(0, count("audit_log"));
+    }
+
+    @Test void revokedAdminCannotUseAnOldSessionToReadOrRecalculateScores() throws SQLException {
+        var admin = login(1, Role.ADMIN);
+        assertTrue(scores.lines(admin, 2).isEmpty());
+        execute("UPDATE korisnici SET uloga_id=3 WHERE id=1");
+        assertThrows(SecurityException.class, () -> scores.view(admin, 2));
+        assertThrows(SecurityException.class, () -> scores.calculate(admin, 2));
+        assertEquals(0, count("bodovi_prijave"));
+        assertEquals(0, count("audit_log"));
+    }
+
+    @Test void scoringRequiresCurrentSessionActiveMembershipAndAssignedApplication() throws SQLException {
+        var previous = login(7, Role.KOMISIJA);
+        var actor = login(7, Role.KOMISIJA);
+        assertThrows(SecurityException.class, () -> scores.calculate(previous, 2));
+        assertThrows(IllegalArgumentException.class, () -> scores.calculate(actor, 0));
+        assertThrows(SecurityException.class, () -> scores.calculate(actor, 999));
+        execute("UPDATE clanovi_komisije_konkursa SET aktivan=FALSE WHERE konkurs_id=20 AND korisnik_id=7");
+        assertThrows(SecurityException.class, () -> scores.calculate(actor, 2));
+        execute("UPDATE clanovi_komisije_konkursa SET aktivan=TRUE WHERE konkurs_id=20 AND korisnik_id=7");
+        execute("UPDATE dodjele_prijava SET status='OTKAZANA' WHERE prijava_id=2");
+        assertThrows(SecurityException.class, () -> scores.calculate(actor, 2));
+        assertEquals(0, count("bodovi_prijave"));
+        assertEquals(0, count("audit_log"));
+    }
+
+    @Test void failedAuditRollsBackRecalculationAndNewScoreTogether() throws SQLException {
+        var actor = login(7, Role.KOMISIJA);
+        scores.calculate(actor, 2);
+        execute("UPDATE prijave SET prosjek_ocjena_snapshot=8 WHERE id=2");
+        execute("""
+                INSERT INTO kriteriji_bodovanja(id,konkurs_id,kategorija_id,naziv,tip_kriterija,
+                    izvor_sifra,koeficijent,max_bodova,aktivan)
+                VALUES (2,20,200,'Godina','FORMULA','GODINA_STUDIJA',2,10,TRUE)
+                """);
+        execute("ALTER TABLE audit_log ADD UNIQUE (entitet, entitet_id)");
+        var error = assertThrows(SQLException.class, () -> scores.calculate(actor, 2));
+        assertEquals("23505", error.getSQLState());
+        assertEquals(1, count("audit_log"));
+        assertEquals(1, count("bodovi_prijave"));
+        assertEquals(new BigDecimal("18.00"), ScoringService.totalOf(scores.lines(actor, 2)));
+    }
+
+    @Test void combinedFiltersRespectAssignmentAndMembershipEvenWithMatchingProtocols() throws SQLException {
+        execute("UPDATE prijave SET broj_protokola='AB-' || id");
+        execute("UPDATE prijave SET status='U_PROVJERI' WHERE id=4");
+        var lists = new ApplicationListService();
+        String url = database.getMetaData().getURL() + ";MODE=MySQL";
+        try (var connections = mockStatic(DatabaseConnection.class)) {
+            connections.when(DatabaseConnection::getConnection).thenAnswer(call -> DriverManager.getConnection(url));
+            var admin = login(1, Role.ADMIN);
+            assertEquals(List.of(3L, 2L), lists.findFiltered(admin, 20L, PODNESENA, "  ab-  ")
+                    .stream().map(Application::getId).toList());
+            execute("UPDATE korisnici SET aktivan=FALSE WHERE id=1");
+            assertThrows(SecurityException.class, () -> lists.findFiltered(admin, null, null, null));
+
+            var actor = login(7, Role.KOMISIJA);
+            assertEquals(List.of(2L), lists.findAssignedFiltered(actor, 20L, PODNESENA, "  Ab- ")
+                    .stream().map(Application::getId).toList());
+            assertTrue(lists.findAssignedFiltered(actor, null, null, "AB-3").isEmpty());
+            assertEquals(List.of(4L, 2L, 1L), lists.findAssignedFiltered(actor, null, null, " ")
+                    .stream().map(Application::getId).toList());
+            assertThrows(IllegalArgumentException.class, () -> lists.findAssignedFiltered(actor, 0L, null, null));
+            execute("UPDATE dodjele_prijava SET status='OTKAZANA' WHERE prijava_id=1");
+            assertEquals(List.of(20L), lists.listAssignedCompetitions(actor).stream().map(Konkurs::getId).toList());
+            execute("UPDATE clanovi_komisije_konkursa SET aktivan=FALSE WHERE konkurs_id=20 AND korisnik_id=7");
+            assertTrue(lists.listAssignedCompetitions(actor).isEmpty());
+            assertTrue(lists.findAssignedFiltered(actor, null, null, null).isEmpty());
+            var student = login(9, Role.STUDENT);
+            assertThrows(SecurityException.class, () -> lists.findAssignedFiltered(student, null, null, null));
+        }
     }
 
     @Test void phasePolicyOnlyAllowsClosedAndUnfinishedOwnWork() {

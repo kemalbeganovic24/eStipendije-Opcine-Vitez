@@ -11,6 +11,7 @@ class DatabaseExportTest {
         assertEquals("'a\\\\b'", DatabaseExport.quote("a\\b"));
         assertEquals("'red1\\nred2'", DatabaseExport.quote("red1\nred2"));
         assertEquals("'čćšđž'", DatabaseExport.quote("čćšđž"));
+        assertEquals("'a\\0b\\Zc'", DatabaseExport.quote("a\0b\032c"));
     }
 
     @Test

@@ -845,6 +845,122 @@ class DaoIntegrationTest {
 
 
     @Test
+    void draftWithCategoryMustBeEmptiedBeforeDeletion() throws SQLException {
+        var draft = insertCompetition(insertUser("admin", Role.ADMIN), StatusKonkursa.NACRT);
+        var category = insertCategory(draft.getId(), "Testna kategorija");
+        var blocked = assertThrows(SQLException.class, () -> competitions.deleteDraft(connection, draft.getId()));
+        assertEquals(1451, blocked.getErrorCode());
+        assertTrue(categories.delete(connection, category.getId()));
+        assertTrue(competitions.deleteDraft(connection, draft.getId()));
+        assertFalse(competitions.deleteDraft(connection, draft.getId()));
+        assertTrue(competitions.findById(connection, draft.getId()).isEmpty());
+    }
+
+    @Test
+    void notificationIsUnreadUntilOpenedAndCannotBeReassignedRewrittenOrReopened() throws SQLException {
+        var fixture = insertDraft();
+        long id = insertFixture("""
+                INSERT INTO notifikacije(korisnik_id,prijava_id,konkurs_id,naslov,poruka,tip)
+                VALUES (?,?,?,'Rok za dopunu','Priložite obavezni dokument.','DOPUNA')
+                """, fixture.studentUser(), fixture.application().getId(), fixture.competition().getId());
+        var query = "SELECT * FROM notifikacije WHERE id=?";
+        try (var ps = connection.prepareStatement(query)) {
+            ps.setLong(1, id);
+            try (var row = ps.executeQuery()) {
+                assertTrue(row.next());
+                assertFalse(row.getBoolean("procitano"));
+                assertNull(row.getTimestamp("procitano_at"));
+            }
+            executeFixture("UPDATE notifikacije SET procitano=TRUE WHERE id=?", id);
+            for (String change : List.of("procitano=FALSE", "poruka='Zamjena'",
+                    "korisnik_id=" + fixture.reviewer(), "prijava_id=NULL")) {
+                var error = assertThrows(SQLException.class,
+                        () -> executeFixture("UPDATE notifikacije SET " + change + " WHERE id=?", id));
+                assertEquals("45000", error.getSQLState());
+            }
+            try (var row = ps.executeQuery()) {
+                assertTrue(row.next());
+                assertEquals(fixture.studentUser(), row.getLong("korisnik_id"));
+                assertEquals("Priložite obavezni dokument.", row.getString("poruka"));
+                assertTrue(row.getBoolean("procitano"));
+                assertNotNull(row.getTimestamp("procitano_at"));
+            }
+        }
+    }
+
+    @Test
+    void dashboardGroupsByCompetitionFacultyAndCurrentStatusWithoutCountingOldStates() throws SQLException {
+        var fixture = insertDraft();
+        submit(fixture);
+        long contest = fixture.competition().getId();
+        long category = fixture.application().getKategorijaId();
+        for (int i = 0; i < 3; i++) {
+            long user = insertUser("dashboard" + i, Role.STUDENT);
+            var student = new Student(user, LocalDate.of(2000, 3, 4), "Test", "Vitez", "Vitez");
+            student.setJmbg("040300012003" + i);
+            candidates.insert(connection, user, student);
+            var app = new Application(candidates.findByUserId(connection, user).orElseThrow().getId(), contest, category);
+            app.setId(applications.insert(connection, app));
+            submit(new Fixture(fixture.competition(), app, fixture.admin(), fixture.reviewer(), user),
+                    i == 2 ? "Drugi fakultet" : "Testni fakultet");
+        }
+        try (var statement = connection.prepareStatement("""
+                SELECT status, broj_prijava FROM v_dashboard_prijave
+                WHERE konkurs_id=? AND fakultet='Testni fakultet' ORDER BY status
+                """)) {
+            statement.setLong(1, contest);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals("PODNESENA", rows.getString(1));
+                assertEquals(3, rows.getLong(2));
+                assertFalse(rows.next());
+            }
+            assertTrue(applications.updateStatus(connection, fixture.application().getId(),
+                    StatusPrijave.PODNESENA, StatusPrijave.U_PROVJERI));
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals("PODNESENA", rows.getString(1));
+                assertEquals(2, rows.getLong(2));
+                assertTrue(rows.next());
+                assertEquals("U_PROVJERI", rows.getString(1));
+                assertEquals(1, rows.getLong(2));
+                assertFalse(rows.next());
+            }
+        }
+    }
+
+    @Test
+    void plannedInstallmentCanBeEditedAndDeletedButItsIdentityAndPaidStateAreProtected() throws SQLException {
+        var payments = new PaymentDao();
+        var installments = payments.findAll(connection).stream()
+                .filter(row -> "DEMO-UG-2026-001".equals(row.contractNumber())).toList();
+        assertEquals(3, installments.size());
+        var paid = installments.getFirst();
+        var planned = installments.get(1);
+        var before = connection.setSavepoint();
+        var date = planned.planned().plusDays(1);
+        executeFixture("UPDATE isplate SET iznos=225.75, planirano_za=? WHERE id=?", date, planned.id());
+        var changed = payments.findAll(connection).stream().filter(row -> row.id() == planned.id())
+                .findFirst().orElseThrow();
+        assertEquals(new BigDecimal("225.75"), changed.amount());
+        assertEquals(date, changed.planned());
+        var invalid = assertThrows(SQLException.class,
+                () -> executeFixture("UPDATE isplate SET iznos=0 WHERE id=?", planned.id()));
+        assertEquals(3819, invalid.getErrorCode());
+        var renumber = assertThrows(SQLException.class,
+                () -> executeFixture("UPDATE isplate SET broj_rate=4 WHERE id=?", planned.id()));
+        assertEquals("45000", renumber.getSQLState());
+        var reversal = assertThrows(SQLException.class, () -> executeFixture(
+                "UPDATE isplate SET status='PLANIRANA', isplaceno_at=NULL WHERE id=?", paid.id()));
+        assertEquals("45000", reversal.getSQLState());
+        executeFixture("DELETE FROM isplate WHERE id=?", planned.id());
+        assertEquals(2, payments.countForContract(connection, planned.contractId()));
+        assertTrue(payments.findAll(connection).contains(paid));
+        connection.rollback(before);
+        assertTrue(payments.findAll(connection).containsAll(installments));
+    }
+
+    @Test
     void filtersApplicationsForVes48() throws SQLException {
 
         Fixture fixture = insertDraft();
@@ -1101,10 +1217,14 @@ class DaoIntegrationTest {
     }
 
     private void submit(Fixture fixture) throws SQLException {
+        submit(fixture, "Testni fakultet");
+    }
+
+    private void submit(Fixture fixture, String faculty) throws SQLException {
         Application application = fixture.application();
         application.setCiklusStudijaSnapshot(CiklusStudija.I);
         application.setGodinaStudijaSnapshot(2);
-        application.setFakultetSnapshot("Testni fakultet");
+        application.setFakultetSnapshot(faculty);
         application.setProsjekOcjenaSnapshot(new BigDecimal("8.75"));
         assertTrue(applications.updateDetails(connection, application));
         executeFixture("""

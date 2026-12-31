@@ -21,6 +21,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -31,13 +32,15 @@ import java.util.Properties;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("integration")
+@EnabledIfEnvironmentVariable(named = "VES33_DB_PORT", matches = "[0-9]+")
 class Ves33DatabaseIntegrationTest {
 
 
     private ConnectionProvider localTestProvider() throws Exception {
 
         assertEquals("127.0.0.1", System.getenv("VES33_DB_HOST"));
-        assertEquals("3306", System.getenv("VES33_DB_PORT"));
+        int port = Integer.parseInt(System.getenv("VES33_DB_PORT"));
+        assertTrue(port > 0 && port <= 65535);
         assertEquals("estipendija_ves33", System.getenv("VES33_DB_NAME"));
         assertEquals("ves33_tester", System.getenv("VES33_DB_USERNAME"));
 
@@ -45,7 +48,7 @@ class Ves33DatabaseIntegrationTest {
         assertNotNull(password);
         assertFalse(password.isBlank());
 
-        String url = "jdbc:mysql://127.0.0.1:3306/estipendija_ves33";
+        String url = "jdbc:mysql://127.0.0.1:" + port + "/estipendija_ves33";
 
         Properties properties = new Properties();
         properties.setProperty("user", "ves33_tester");
@@ -122,6 +125,45 @@ class Ves33DatabaseIntegrationTest {
     }
 
 
+
+    @Test
+    void auditPovezujePogresnuPrijavuUspjehIOdjavuSIstimKorisnikom() throws Exception {
+        var provider = localTestProvider();
+        var users = new UserDao(provider);
+        var auth = new AuthService(users, new AuditDao(provider));
+        long id = users.findByUsername("ves33.test").orElseThrow().user().getId();
+        try (var connection = provider.getConnection();
+             var statement = connection.createStatement()) {
+            long last;
+            try (var rows = statement.executeQuery("SELECT COALESCE(MAX(id),0) FROM audit_log")) {
+                assertTrue(rows.next());
+                last = rows.getLong(1);
+            }
+            assertTrue(auth.login("ves33.test", "Test-pogrešna").isEmpty());
+            var account = auth.login("ves33.test", "Test123!Demo").orElseThrow();
+            auth.logout(account);
+            try (var query = connection.prepareStatement("""
+                    SELECT akcija, entitet, entitet_id, vrijeme_akcije, opis
+                    FROM audit_log WHERE id > ? AND korisnik_id = ?
+                    AND akcija IN ('LOGIN_FAILED','LOGIN','LOGOUT') ORDER BY id
+                    """)) {
+                query.setLong(1, last);
+                query.setLong(2, id);
+                try (var rows = query.executeQuery()) {
+                    for (String action : List.of("LOGIN_FAILED", "LOGIN", "LOGOUT")) {
+                        assertTrue(rows.next());
+                        assertEquals(action, rows.getString("akcija"));
+                        assertEquals("korisnici", rows.getString("entitet"));
+                        assertEquals(id, rows.getLong("entitet_id"));
+                        assertNotNull(rows.getTimestamp("vrijeme_akcije"));
+                        assertFalse(rows.getString("opis").contains("Test-pogrešna"));
+                        assertFalse(rows.getString("opis").contains("Test123!Demo"));
+                    }
+                    assertFalse(rows.next());
+                }
+            }
+        }
+    }
 
     @Test
     void stvarnaPrijavaKoristiLokalnuBazu() throws Exception {

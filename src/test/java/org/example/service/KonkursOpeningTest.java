@@ -73,6 +73,35 @@ class KonkursOpeningTest {
     }
 
     @Test
+    void deletingEmptyDraftRecordsActorOnceAndPreservesOtherCompetitions() throws SQLException {
+        long empty = service.createCompetition(input("Za brisanje"));
+        service.deleteCompetition(empty);
+        assertTrue(new CompetitionDao().findById(keeper, empty).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> service.deleteCompetition(empty));
+        assertEquals(NACRT, service.getCompetition(competition).getStatus());
+        try (var statement = keeper.createStatement();
+             var rows = statement.executeQuery("SELECT korisnik_id, entitet_id FROM audit_log "
+                     + "WHERE akcija='DELETE' AND entitet='konkursi'")) {
+            assertTrue(rows.next());
+            assertEquals(1L, rows.getLong(1));
+            assertEquals(empty, rows.getLong(2));
+            assertFalse(rows.next());
+        }
+    }
+
+    @Test
+    void auditFailureRestoresDeletedDraft() throws SQLException {
+        long empty = service.createCompetition(input("Povrat nacrta"));
+        try (var statement = keeper.createStatement()) {
+            statement.execute("ALTER TABLE audit_log ADD CHECK (akcija <> 'DELETE')");
+        }
+        int before = auditCount();
+        assertThrows(SQLException.class, () -> service.deleteCompetition(empty));
+        assertEquals(NACRT, service.getCompetition(empty).getStatus());
+        assertEquals(before, auditCount());
+    }
+
+    @Test
     void opensCompleteDraftAtQuotaLimitAndRecordsAdministrator() throws SQLException {
         service.addCategory(competition, new KonkursInputs.Category("Neaktivna", "", "10", "", false));
         assertTrue(service.checkReadyToOpen(competition).isEmpty());
@@ -213,6 +242,7 @@ class KonkursOpeningTest {
         login(userId);
         int before = auditCount();
         assertThrows(SecurityException.class, () -> service.checkReadyToOpen(competition));
+        assertThrows(SecurityException.class, () -> service.deleteCompetition(competition));
         assertThrows(SecurityException.class, () -> service.changeStatus(competition, OTVOREN));
         assertThrows(SecurityException.class, () -> service.appointCommitteeMember(competition, 3));
         assertThrows(SecurityException.class, () -> service.removeCommitteeMember(competition, 2));

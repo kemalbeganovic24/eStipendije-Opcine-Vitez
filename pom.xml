@@ -206,6 +206,9 @@
                                 <include>**/ApplicationImportIntegrationTest.java</include>
                                 <include>**/ApplicationSubmitIntegrationTest.java</include>
                                 <include>**/ApplicationUniquenessIntegrationTest.java</include>
+                                <include>**/BackupRestoreIntegrationTest.java</include>
+                                <include>**/Ves30DatabaseIntegrationTest.java</include>
+                                <include>**/Ves33DatabaseIntegrationTest.java</include>
                                 <include>**/Ves44DatabaseIntegrationTest.java</include>
                             </includes>
                             <!-- Draft checks that demo.amar has no draft before Submit creates one. -->

@@ -96,10 +96,40 @@ class DocumentReviewServiceTest {
         service.review(actor, 10, 102, StatusDokumenta.ODBIJEN, "  Nedostaje ovjera.  ");
         assertReview(101, StatusDokumenta.ODOBREN, null, 2L);
         assertReview(102, StatusDokumenta.ODBIJEN, "Nedostaje ovjera.", 2L);
+        assertInReview();
+    }
+
+    @Test void approvalsAreIndependentForEachMemberAndAttachmentNumber() throws SQLException {
+        var actor = login(2, Role.KOMISIJA);
+        execute("""
+                INSERT INTO dokumenti_prijave VALUES
+                    (104,10,1,7,1,1,'NA_CEKANJU',NULL,NULL),
+                    (105,10,1,0,2,1,'NA_CEKANJU',NULL,NULL)
+                """);
+        service.review(actor, 10, 101, StatusDokumenta.ODOBREN, null);
+        assertInReview();
+        assertReview(104, StatusDokumenta.NA_CEKANJU, null, null);
+        assertReview(105, StatusDokumenta.NA_CEKANJU, null, null);
+        for (long id : new long[]{102, 104, 105}) {
+            service.review(actor, 10, id, StatusDokumenta.ODOBREN, null);
+            assertReview(id, StatusDokumenta.ODOBREN, null, 2L);
+        }
+        assertReview(100, StatusDokumenta.NA_CEKANJU, null, null);
+        assertReview(103, StatusDokumenta.NA_CEKANJU, null, null);
+    }
+
+    private void assertInReview() throws SQLException {
+        try (var statement = keeper.createStatement();
+             var rows = statement.executeQuery("SELECT status FROM prijave WHERE id=10")) {
+            assertTrue(rows.next());
+            assertEquals("U_PROVJERI", rows.getString(1));
+        }
     }
 
     @Test void rejectsBlankReasonLongNoteAndUnsupportedDecision() {
         var actor = login(2, Role.KOMISIJA);
+        assertThrows(IllegalArgumentException.class, () -> service.review(actor, 0, 101, StatusDokumenta.ODOBREN, null));
+        assertThrows(IllegalArgumentException.class, () -> service.review(actor, 10, 0, StatusDokumenta.ODOBREN, null));
         assertThrows(IllegalArgumentException.class, () -> service.review(actor, 10, 101, StatusDokumenta.ODBIJEN, "  "));
         assertThrows(IllegalArgumentException.class, () -> service.review(actor, 10, 101, StatusDokumenta.ODOBREN, "a".repeat(2001)));
         assertThrows(IllegalArgumentException.class, () -> service.review(actor, 10, 101, StatusDokumenta.DOPUNA_TRAZENA, "Dopuna"));
