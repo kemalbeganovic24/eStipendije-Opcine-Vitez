@@ -208,6 +208,34 @@ public class PaymentServiceTest {
     }
 
     @Test
+    void failureOnSecondInstallmentLeavesNoScheduleAndAllowsRetry() throws SQLException {
+        try (var statement = keeper.createStatement()) {
+            statement.execute("ALTER TABLE isplate ADD CONSTRAINT test_limit CHECK (broj_rate <> 2)");
+            assertThrows(SQLException.class, () -> service.generateSchedule(admin, 10, FIRST_DATE));
+            assertTrue(service.payments(admin).isEmpty());
+            try (var rows = statement.executeQuery("SELECT COUNT(*) FROM audit_log")) {
+                assertTrue(rows.next());
+                assertEquals(0, rows.getInt(1));
+            }
+            statement.execute("ALTER TABLE isplate DROP CONSTRAINT test_limit");
+        }
+        assertEquals(3, service.generateSchedule(admin, 10, FIRST_DATE));
+    }
+
+    @Test
+    void failedAuditUndoesCancellationAndPaymentIncludingTransactionReference() throws SQLException {
+        long id = firstInstallment(StatusIsplate.DOSPJELA);
+        var before = service.payments(admin);
+        try (var statement = keeper.createStatement()) {
+            statement.execute("ALTER TABLE audit_log ADD CHECK (akcija <> 'STATUS_CHANGE')");
+        }
+        assertThrows(SQLException.class, () -> service.cancel(admin, id));
+        assertEquals(before, service.payments(admin));
+        assertThrows(SQLException.class, () -> service.markPaid(admin, id, "REF-164"));
+        assertEquals(before, service.payments(admin));
+    }
+
+    @Test
     void referenceLimitAppliesAfterTrimming() throws SQLException {
         long id = firstInstallment(StatusIsplate.PLANIRANA);
         String reference = "A".repeat(150);

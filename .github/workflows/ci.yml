@@ -43,6 +43,9 @@ jobs:
         id: tests
         run: ./mvnw -B test
 
+      - name: Check JavaFX themes without a display
+        run: ./mvnw -B -Dtest=ThemeManagerIntegrationTest -Dtest.excluded.groups= -Dcoverage.name=jacoco-javafx test
+
       - name: Publish JUnit coverage
         if: always() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure')
         uses: ./.github/actions/coverage
@@ -127,11 +130,41 @@ jobs:
             docker exec -i "$MYSQL_CONTAINER" sh -c \
               'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4'
 
+          # Restore data into empty tables with the original constraints, without seed rows or triggers.
+          {
+            sed -e '/^INSERT INTO uloge /,$d' \
+                -e 's/^CREATE DATABASE IF NOT EXISTS estipendija$/CREATE DATABASE estipendija_ves164_restore/' \
+                -e 's/^USE estipendija;/USE estipendija_ves164_restore;/' db/schema.sql
+            echo "GRANT SELECT, INSERT, UPDATE ON estipendija_ves164_restore.* TO 'ves43_tester'@'%';"
+          } | docker exec -i "$MYSQL_CONTAINER" sh -c \
+              'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4'
+
+          # Account lockout and session tests mutate their own two synthetic users.
+          {
+            sed -e 's/^CREATE DATABASE IF NOT EXISTS estipendija$/CREATE DATABASE estipendija_ves33/' \
+                -e 's/^USE estipendija;/USE estipendija_ves33;/' db/schema.sql db/triggers.sql
+            cat <<'SQL'
+          CREATE USER 'ves33_tester'@'%' IDENTIFIED BY 'ci-test';
+          GRANT SELECT, INSERT, UPDATE ON estipendija_ves33.* TO 'ves33_tester'@'%';
+          SET @demo_hash = (SELECT lozinka_hash FROM estipendija_ves43_test.korisnici WHERE korisnicko_ime='demo.admin');
+          INSERT INTO korisnici (id, uloga_id, ime, prezime, korisnicko_ime, email, lozinka_hash) VALUES
+            (1, 1, 'Test', 'Prijava', 'ves33.test', 'ves33@example.invalid', @demo_hash),
+            (2, 1, 'Test', 'Sesija', 'ves30.test', 'ves30@example.invalid', @demo_hash);
+          SQL
+          } | docker exec -i "$MYSQL_CONTAINER" sh -c \
+              'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4'
+
       - name: Run MySQL integration tests
         id: tests
         env:
           VES43_TEST_PORT: ${{ job.services.mysql.ports[3306] }}
           VES43_TEST_PASSWORD: ci-test
+          VES164_RESTORE_TEST: 'true'
+          VES33_DB_HOST: '127.0.0.1'
+          VES33_DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          VES33_DB_NAME: estipendija_ves33
+          VES33_DB_USERNAME: ves33_tester
+          VES33_DB_PASSWORD: ci-test
         run: |
           chmod +x mvnw
           ./mvnw -B -Pintegration test

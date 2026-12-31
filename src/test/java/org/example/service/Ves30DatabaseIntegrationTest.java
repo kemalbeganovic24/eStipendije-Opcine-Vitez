@@ -11,6 +11,7 @@ import org.example.util.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -21,6 +22,7 @@ import java.util.Properties;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("integration")
+@EnabledIfEnvironmentVariable(named = "VES33_DB_PORT", matches = "[0-9]+")
 class Ves30DatabaseIntegrationTest {
 
     private static final String TEST_USERNAME = "ves30.test";
@@ -30,8 +32,8 @@ class Ves30DatabaseIntegrationTest {
 
         assertEquals("127.0.0.1",
                 System.getenv("VES33_DB_HOST"));
-        assertEquals("3306",
-                System.getenv("VES33_DB_PORT"));
+        int port = Integer.parseInt(System.getenv("VES33_DB_PORT"));
+        assertTrue(port > 0 && port <= 65535);
         assertEquals("estipendija_ves33",
                 System.getenv("VES33_DB_NAME"));
         assertEquals("ves33_tester",
@@ -52,7 +54,7 @@ class Ves30DatabaseIntegrationTest {
         );
 
         String url =
-                "jdbc:mysql://127.0.0.1:3306/estipendija_ves33";
+                "jdbc:mysql://127.0.0.1:" + port + "/estipendija_ves33";
 
         ConnectionProvider provider =
                 () -> DriverManager.getConnection(url, properties);

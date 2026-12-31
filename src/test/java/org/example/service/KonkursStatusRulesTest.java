@@ -2,6 +2,8 @@ package org.example.service;
 
 import org.example.model.StatusKonkursa;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -18,21 +20,22 @@ class KonkursStatusRulesTest {
         return new KonkursStatusRules.Readiness(2, 10, 20, 3, 0, 4, 2, NOW.plusDays(10));
     }
 
-    @Test
-    void allowsOnlyNextStep() {
-        assertTrue(KonkursStatusRules.canSetManually(StatusKonkursa.NACRT, StatusKonkursa.OTVOREN));
-        assertTrue(KonkursStatusRules.canSetManually(StatusKonkursa.OTVOREN, StatusKonkursa.ZATVOREN));
-        assertFalse(KonkursStatusRules.canSetManually(StatusKonkursa.NACRT, StatusKonkursa.ZATVOREN));
-        assertFalse(KonkursStatusRules.canSetManually(StatusKonkursa.ZATVOREN, StatusKonkursa.OTVOREN));
-        assertFalse(KonkursStatusRules.canSetManually(StatusKonkursa.OTVOREN, StatusKonkursa.NACRT));
-        assertFalse(KonkursStatusRules.canSetManually(StatusKonkursa.OTVOREN, StatusKonkursa.OTVOREN));
-    }
-
-    @Test
-    void publishingAndArchivingAreNotManualYet() {
-        assertFalse(KonkursStatusRules.canSetManually(StatusKonkursa.ZATVOREN, StatusKonkursa.OBJAVLJEN));
-        assertFalse(KonkursStatusRules.canSetManually(StatusKonkursa.OBJAVLJEN, StatusKonkursa.ARHIVIRAN));
-        assertTrue(KonkursStatusRules.canTransition(StatusKonkursa.ZATVOREN, StatusKonkursa.OBJAVLJEN));
+    @ParameterizedTest
+    @EnumSource(StatusKonkursa.class)
+    void onlyTheNextPhaseIsAllowedAndOnlyOpeningAndClosingAreManual(StatusKonkursa from) {
+        StatusKonkursa next = switch (from) {
+            case NACRT -> StatusKonkursa.OTVOREN;
+            case OTVOREN -> StatusKonkursa.ZATVOREN;
+            case ZATVOREN -> StatusKonkursa.OBJAVLJEN;
+            case OBJAVLJEN -> StatusKonkursa.ARHIVIRAN;
+            case ARHIVIRAN -> null;
+        };
+        for (var target : StatusKonkursa.values()) {
+            boolean manual = target == StatusKonkursa.OTVOREN || target == StatusKonkursa.ZATVOREN;
+            assertEquals(target == next, KonkursStatusRules.canTransition(from, target), from + " → " + target);
+            assertEquals(target == next && manual, KonkursStatusRules.canSetManually(from, target),
+                    "Ručna promjena " + from + " → " + target);
+        }
     }
 
     @Test

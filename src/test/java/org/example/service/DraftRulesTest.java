@@ -211,6 +211,25 @@ class DraftRulesTest {
     }
 
     @Test
+    void everyHouseholdMemberNeedsTheirOwnFirstAttachment() {
+        var family = requirement(12, OdnosiSeNa.CLAN_DOMACINSTVA);
+        var applicable = DraftRules.applicable(List.of(family), 5, studies, List.of(student, child));
+        var applicant = new Slot(12, student.key());
+        var dependent = new Slot(12, child.key());
+        var second = new Slot(12, child.key(), 2);
+        var firstPdf = new DraftDocument(applicant, "prvi.pdf", 1, 10, "a.pdf", "a".repeat(64),
+                DraftDocument.Integrity.VERIFIED);
+        var extraPdf = new DraftDocument(second, "drugi.pdf", 1, 10, "b.pdf", "b".repeat(64),
+                DraftDocument.Integrity.VERIFIED);
+        assertEquals(List.of(dependent), DraftRules.missingDocuments(applicable,
+                Map.of(applicant, firstPdf, second, extraPdf)));
+        var childPdf = new DraftDocument(dependent, "dijete.pdf", 2, 10, "c.pdf", "c".repeat(64),
+                DraftDocument.Integrity.VERIFIED);
+        assertTrue(DraftRules.missingDocuments(applicable,
+                Map.of(applicant, firstPdf, dependent, childPdf)).isEmpty());
+    }
+
+    @Test
     void missingRequiredDocumentsAreReported() {
         var required = new RequiredDocument(1L, null, 1, true, null, null, null, null, OdnosiSeNa.STUDENT, null, true);
         required.setId(7L);

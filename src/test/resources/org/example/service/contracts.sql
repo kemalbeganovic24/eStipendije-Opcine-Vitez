@@ -19,7 +19,8 @@ CREATE TABLE sabloni_ugovora (
 );
 CREATE TABLE pdf_datoteke (
     id BIGINT AUTO_INCREMENT PRIMARY KEY, originalni_naziv VARCHAR, sigurni_naziv VARCHAR, storage_kljuc VARCHAR,
-    velicina_bajta BIGINT, mime_tip VARCHAR, sha256_hash VARCHAR, postavio_korisnik_id BIGINT
+    velicina_bajta BIGINT, mime_tip VARCHAR, sha256_hash VARCHAR, postavio_korisnik_id BIGINT,
+    postavljeno_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE ugovori (
     id BIGINT AUTO_INCREMENT PRIMARY KEY, prijava_id BIGINT NOT NULL UNIQUE REFERENCES prijave(id),
